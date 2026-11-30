@@ -7,7 +7,10 @@ import csulzc.My_Personal_Blogger.api.dto.user.UserProfileDTO;
 import csulzc.My_Personal_Blogger.domain.entity.Notification;
 import csulzc.My_Personal_Blogger.domain.entity.User;
 import csulzc.My_Personal_Blogger.repository.NotificationRepository;
-import csulzc.My_Personal_Blogger.security.SecurityContextUtil;
+import csulzc.My_Personal_Blogger.repository.UserRepository;
+import csulzc.My_Personal_Blogger.security.AuthorizationGuard;
+import csulzc.My_Personal_Blogger.security.CurrentUser;
+import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -23,16 +26,17 @@ import java.util.List;
 public class NotificationService {
 
     private final NotificationRepository notificationRepository;
-    private final SecurityContextUtil securityContextUtil;
+    private final UserRepository userRepository;
+    private final AuthorizationGuard authorizationGuard;
 
     /**
      * 获取当前登录用户的通知列表（按创建时间倒序）。
      */
-    public PageResponseDTO<NotificationDTO> listNotifications(int page, int size) {
-        User currentUser = securityContextUtil.getCurrentUserAndValidateStatus();
+    public PageResponseDTO<NotificationDTO> listNotifications(CurrentUser currentUser, int page, int size) {
+        User receiver = activeUser(currentUser);
         Pageable pageable = PageRequest.of(page, size);
         Page<Notification> notificationPage =
-                notificationRepository.findByReceiverOrderByCreatedAtDesc(currentUser, pageable);
+                notificationRepository.findByReceiverOrderByCreatedAtDesc(receiver, pageable);
 
         List<NotificationDTO> content = notificationPage.getContent().stream()
                 .map(this::convertToDTO)
@@ -52,10 +56,10 @@ public class NotificationService {
     /**
      * 获取未读数量 + 总数。
      */
-    public NotificationCountDTO getCounts() {
-        User currentUser = securityContextUtil.getCurrentUserAndValidateStatus();
-        long unread = notificationRepository.countByReceiverAndIsReadFalse(currentUser);
-        long total = notificationRepository.countByReceiver(currentUser);
+    public NotificationCountDTO getCounts(CurrentUser currentUser) {
+        User receiver = activeUser(currentUser);
+        long unread = notificationRepository.countByReceiverAndIsReadFalse(receiver);
+        long total = notificationRepository.countByReceiver(receiver);
         return NotificationCountDTO.builder()
                 .unread(unread)
                 .total(total)
@@ -66,9 +70,9 @@ public class NotificationService {
      * 标记单条通知为已读（校验归属）。
      */
     @Transactional(timeout = 10)
-    public boolean markAsRead(Long notificationId) {
-        User currentUser = securityContextUtil.getCurrentUserAndValidateStatus();
-        int updated = notificationRepository.markAsRead(notificationId, currentUser);
+    public boolean markAsRead(CurrentUser currentUser, Long notificationId) {
+        User receiver = activeUser(currentUser);
+        int updated = notificationRepository.markAsRead(notificationId, receiver);
         return updated > 0;
     }
 
@@ -76,34 +80,41 @@ public class NotificationService {
      * 批量标记已读（校验归属）。
      */
     @Transactional(timeout = 15)
-    public int batchMarkAsRead(List<Long> ids) {
+    public int batchMarkAsRead(CurrentUser currentUser, List<Long> ids) {
         if (ids == null || ids.isEmpty()) {
             return 0;
         }
-        User currentUser = securityContextUtil.getCurrentUserAndValidateStatus();
-        return notificationRepository.batchMarkAsRead(ids, currentUser);
+        User receiver = activeUser(currentUser);
+        return notificationRepository.batchMarkAsRead(ids, receiver);
     }
 
     /**
      * 全部标记为已读。
      */
     @Transactional(timeout = 15)
-    public int markAllAsRead() {
-        User currentUser = securityContextUtil.getCurrentUserAndValidateStatus();
-        return notificationRepository.markAllAsRead(currentUser);
+    public int markAllAsRead(CurrentUser currentUser) {
+        User receiver = activeUser(currentUser);
+        return notificationRepository.markAllAsRead(receiver);
     }
 
     /**
      * 删除单条通知（校验归属）。
      */
     @Transactional(timeout = 10)
-    public boolean deleteNotification(Long notificationId) {
-        User currentUser = securityContextUtil.getCurrentUserAndValidateStatus();
-        int deleted = notificationRepository.deleteByIdAndReceiver(notificationId, currentUser);
+    public boolean deleteNotification(CurrentUser currentUser, Long notificationId) {
+        User receiver = activeUser(currentUser);
+        int deleted = notificationRepository.deleteByIdAndReceiver(notificationId, receiver);
         return deleted > 0;
     }
 
     // ==================== 私有转换 ====================
+
+    /** 校验账号可用并加载接收者实体。*/
+    private User activeUser(CurrentUser currentUser) {
+        authorizationGuard.requireActive(currentUser);
+        return userRepository.findById(currentUser.id())
+                .orElseThrow(() -> new EntityNotFoundException("用户不存在"));
+    }
 
     private NotificationDTO convertToDTO(Notification n) {
         UserProfileDTO senderDTO = null;

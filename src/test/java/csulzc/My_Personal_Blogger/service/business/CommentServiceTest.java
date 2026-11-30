@@ -4,13 +4,12 @@ import csulzc.My_Personal_Blogger.api.dto.comment.CommentCreateRequest;
 import csulzc.My_Personal_Blogger.api.dto.comment.CommentDTO;
 import csulzc.My_Personal_Blogger.domain.entity.*;
 import csulzc.My_Personal_Blogger.repository.*;
-import csulzc.My_Personal_Blogger.security.SecurityContextUtil;
+import csulzc.My_Personal_Blogger.security.AuthorizationGuard;
+import csulzc.My_Personal_Blogger.security.CurrentUser;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.context.annotation.Import;
 
@@ -22,7 +21,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @DataJpaTest
 @ActiveProfiles("test")
-@Import({CommentService.class, SecurityContextUtil.class})
+@Import({CommentService.class, AuthorizationGuard.class})
 @DisplayName("CommentService 测试")
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 public class CommentServiceTest {
@@ -39,11 +38,9 @@ public class CommentServiceTest {
     @Autowired
     private ArticleRepository articleRepository;
 
-    @Autowired
-    private SecurityContextUtil securityContextUtil;
-
-    @Autowired
     private UserRepository userRepository;
+
+    private CurrentUser currentUser;
 
     private User testUser1;
     private User testUser2;
@@ -115,19 +112,16 @@ public class CommentServiceTest {
         entityManager.flush();
         entityManager.clear();
 
-        setCurrentUser(testUserId1);
+        currentUser = user(testUserId1);
     }
 
     @AfterEach
     void tearDown() {
         entityManager.clear();
-        SecurityContextHolder.clearContext();
     }
 
-    private void setCurrentUser(Long userId) {
-        UsernamePasswordAuthenticationToken authentication =
-                new UsernamePasswordAuthenticationToken(userId, null, java.util.List.of());
-        SecurityContextHolder.getContext().setAuthentication(authentication);
+    private CurrentUser user(Long userId) {
+        return new CurrentUser(userId, "user-" + userId, User.UserRole.USER, User.UserStatus.ACTIVE);
     }
 
     @Test
@@ -140,7 +134,7 @@ public class CommentServiceTest {
                 .build();
 
         // When - 执行创建操作
-        CommentDTO result = commentService.createComment(testArticleId, request);
+        CommentDTO result = commentService.createComment(testArticleId, request, currentUser);
 
         // Then - 验证结果
         assertNotNull(result);
@@ -155,7 +149,7 @@ public class CommentServiceTest {
     @DisplayName("测试创建回复评论 - 成功")
     void testCreateReplyComment_Success() {
         // Given - 准备回复请求
-        setCurrentUser(testUserId2);
+        currentUser = user(testUserId2);
 
         CommentCreateRequest request = CommentCreateRequest.builder()
                 .content("这是对评论的回复")
@@ -163,7 +157,7 @@ public class CommentServiceTest {
                 .build();
 
         // When - 执行创建操作
-        CommentDTO result = commentService.createComment(testArticleId, request);
+        CommentDTO result = commentService.createComment(testArticleId, request, currentUser);
 
         // Then - 验证结果
         assertNotNull(result);
@@ -184,7 +178,7 @@ public class CommentServiceTest {
 
         // When & Then - 应该抛出异常
         assertThrows(jakarta.persistence.EntityNotFoundException.class, () -> {
-            commentService.createComment(nonExistentArticleId, request);
+            commentService.createComment(nonExistentArticleId, request, currentUser);
         });
     }
 
@@ -198,11 +192,11 @@ public class CommentServiceTest {
                 .content("测试评论")
                 .build();
 
-        setCurrentUser(nonExistentUserId);
+        currentUser = user(nonExistentUserId);
 
         // When & Then - 应该抛出异常
         assertThrows(jakarta.persistence.EntityNotFoundException.class, () -> {
-            commentService.createComment(testArticleId, request);
+            commentService.createComment(testArticleId, request, currentUser);
         });
     }
 
@@ -218,7 +212,7 @@ public class CommentServiceTest {
 
         // When & Then - 应该抛出异常
         assertThrows(jakarta.persistence.EntityNotFoundException.class, () -> {
-            commentService.createComment(testArticleId, request);
+            commentService.createComment(testArticleId, request, currentUser);
         });
     }
 
@@ -249,7 +243,7 @@ public class CommentServiceTest {
 
         // When & Then - 应该抛出异常
         assertThrows(IllegalArgumentException.class, () -> {
-            commentService.createComment(testArticleId, request);
+            commentService.createComment(testArticleId, request, currentUser);
         });
     }
 
@@ -261,7 +255,7 @@ public class CommentServiceTest {
         Long commentId = topLevelCommentId;
 
         // When - 执行删除操作
-        commentService.deleteComment(commentId);
+        commentService.deleteComment(commentId, currentUser);
 
         // Then - 验证评论已被删除
         Optional<Comment> deleted = commentRepository.findById(commentId);
@@ -277,7 +271,7 @@ public class CommentServiceTest {
 
         // When & Then - 应该抛出异常
         assertThrows(jakarta.persistence.EntityNotFoundException.class, () -> {
-            commentService.deleteComment(nonExistentId);
+            commentService.deleteComment(nonExistentId, currentUser);
         });
     }
 
@@ -289,39 +283,12 @@ public class CommentServiceTest {
         Long commentId = topLevelCommentId;
         Long anotherUserId = 999L;
 
-        setCurrentUser(anotherUserId);
+        currentUser = user(anotherUserId);
 
         // When & Then - 应该抛出权限异常
         assertThrows(SecurityException.class, () -> {
-            commentService.deleteComment(commentId);
+            commentService.deleteComment(commentId, currentUser);
         });
-    }
-
-    @Test
-    @Order(10)
-    @DisplayName("测试批量删除文章的所有评论")
-    void testDeleteCommentsByArticle() {
-        // Given - 创建更多评论
-        Comment comment2 = Comment.builder()
-                .content("评论2")
-                .article(testArticle)
-                .commenter(testUser1)
-                .build();
-        entityManager.persist(comment2);
-
-        Comment comment3 = Comment.builder()
-                .content("评论3")
-                .article(testArticle)
-                .commenter(testUser2)
-                .build();
-        entityManager.persist(comment3);
-        entityManager.flush();
-
-        // When - 删除文章的所有评论
-        int deletedCount = commentService.deleteCommentsByArticle(testArticleId);
-
-        // Then - 验证删除数量
-        assertThat(deletedCount).isEqualTo(4); // setUp 中的 2 个 + 新加的 1 个
     }
 
     @Test

@@ -12,7 +12,8 @@ import csulzc.My_Personal_Blogger.repository.ArticleRepository;
 import csulzc.My_Personal_Blogger.repository.CommentRepository;
 import csulzc.My_Personal_Blogger.repository.UserRepository;
 import csulzc.My_Personal_Blogger.notification.NotificationTriggeredEvent;
-import csulzc.My_Personal_Blogger.security.SecurityContextUtil;
+import csulzc.My_Personal_Blogger.security.AuthorizationGuard;
+import csulzc.My_Personal_Blogger.security.CurrentUser;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -53,7 +54,7 @@ public class CommentService {
     private final CommentRepository commentRepository;
     private final ArticleRepository articleRepository;
     private final UserRepository userRepository;
-    private final SecurityContextUtil securityContextUtil;
+    private final AuthorizationGuard authorizationGuard;
     private final ApplicationEventPublisher eventPublisher;
 
     // ==================== 评论创建与删除 ====================
@@ -62,11 +63,13 @@ public class CommentService {
      * 创建评论（包括回复）
      */
     @Transactional(timeout = 30)
-    public CommentDTO createComment(Long articleId, CommentCreateRequest request) {
+    public CommentDTO createComment(Long articleId, CommentCreateRequest request, CurrentUser currentUser) {
         Article article = articleRepository.findById(articleId)
                 .orElseThrow(() -> new EntityNotFoundException("文章不存在"));
 
-        User commenter = securityContextUtil.getCurrentUserAndValidateStatus();
+        authorizationGuard.requireActive(currentUser);
+        User commenter = userRepository.findById(currentUser.id())
+                .orElseThrow(() -> new EntityNotFoundException("用户不存在"));
 
         Comment.CommentBuilder commentBuilder = Comment.builder()
                 .content(request.getContent())
@@ -126,11 +129,11 @@ public class CommentService {
      * 删除评论
      */
     @Transactional(timeout = 30)
-    public void deleteComment(Long commentId) {
+    public void deleteComment(Long commentId, CurrentUser currentUser) {
         Comment comment = commentRepository.findById(commentId)
                 .orElseThrow(() -> new EntityNotFoundException("评论不存在"));
 
-        securityContextUtil.validateOwnershipOrAdmin(comment.getCommenter().getId(), "评论");
+        authorizationGuard.requireOwnerOrAdmin(currentUser, comment.getCommenter().getId(), "评论");
 
         Comment parentComment = comment.getParentComment();
         if (parentComment != null) {
@@ -138,20 +141,6 @@ public class CommentService {
         }
 
         commentRepository.delete(comment);
-    }
-
-    /**
-     * 批量删除文章的所有评论（先删回复再删顶级评论，两条批量 SQL 替代全量加载后逐条删除）
-     */
-    @Transactional(timeout = 60)
-    public int deleteCommentsByArticle(Long articleId) {
-        Article article = articleRepository.findById(articleId)
-                .orElseThrow(() -> new EntityNotFoundException("文章不存在"));
-
-        // 先删回复（parent_comment_id 非空），再删顶级评论，避免自引用外键约束冲突
-        int deleted = commentRepository.deleteRepliesByArticle(article);
-        deleted += commentRepository.deleteTopLevelByArticle(article);
-        return deleted;
     }
 
     /**

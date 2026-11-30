@@ -5,9 +5,10 @@ import csulzc.My_Personal_Blogger.api.dto.user.*;
 import csulzc.My_Personal_Blogger.api.dto.user.LoginResponseDTO;
 import csulzc.My_Personal_Blogger.api.response.Result;
 import csulzc.My_Personal_Blogger.domain.entity.User;
+import csulzc.My_Personal_Blogger.security.CurrentUser;
+import csulzc.My_Personal_Blogger.security.CurrentUserResolver;
 import csulzc.My_Personal_Blogger.security.JwtTokenProvider;
 import csulzc.My_Personal_Blogger.security.RequestSourceResolver;
-import csulzc.My_Personal_Blogger.security.SecurityContextUtil;
 import csulzc.My_Personal_Blogger.service.business.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -30,7 +31,7 @@ public class UserController {
 
     private final RequestSourceResolver requestSourceResolver;
 
-    private final SecurityContextUtil securityContextUtil;
+    private final CurrentUserResolver currentUserResolver;
 
     private final JwtTokenProvider jwtTokenProvider;
 
@@ -133,7 +134,7 @@ public class UserController {
         if (userId == null || userId <= 0) {
             throw new IllegalArgumentException("用户ID无效");
         }
-        UserDetailDTO user = userService.getUserDetail(userId);
+        UserDetailDTO user = userService.getUserDetail(userId, currentUserResolver.requireCurrentUser());
         return ResponseEntity.ok(Result.success(user));
     }
 
@@ -143,8 +144,8 @@ public class UserController {
     @Operation(summary = "获取当前登录用户个人信息", description = "仅凭Token，无需手动传入用户ID")
     @GetMapping("/me")
     public ResponseEntity<Result<UserDetailDTO>> getMyInfo() {
-        Long currentUserId = securityContextUtil.getCurrentUserId();
-        UserDetailDTO user = userService.getUserDetail(currentUserId);
+        CurrentUser currentUser = currentUserResolver.requireCurrentUser();
+        UserDetailDTO user = userService.getUserDetail(currentUser.id(), currentUser);
         return ResponseEntity.ok(Result.success(user));
     }
 
@@ -188,7 +189,8 @@ public class UserController {
         if (userId == null || userId <= 0) {
             throw new IllegalArgumentException("用户ID无效");
         }
-        UserDetailDTO user = userService.updateUser(userId, request);
+        UserDetailDTO user = userService.updateUser(
+                userId, request, currentUserResolver.requireCurrentUser());
         return ResponseEntity.ok(Result.success(user, "更新成功"));
     }
 
@@ -199,8 +201,8 @@ public class UserController {
     @Operation(summary = "修改当前登录用户个人信息", description = "仅凭Token，无需手动传入用户ID")
     public ResponseEntity<Result<UserDetailDTO>> updateMyInfo(
             @Valid @RequestBody UserUpdateRequest request) {
-        Long currentUserId = securityContextUtil.getCurrentUserId();
-        UserDetailDTO user = userService.updateUser(currentUserId, request);
+        CurrentUser currentUser = currentUserResolver.requireCurrentUser();
+        UserDetailDTO user = userService.updateUser(currentUser.id(), request, currentUser);
         return ResponseEntity.ok(Result.success(user, "更新成功"));
     }
 
@@ -216,7 +218,9 @@ public class UserController {
         if (userId == null || userId <= 0) {
             throw new IllegalArgumentException("用户ID无效");
         }
-        userService.changePassword(userId, request.getOldPassword(), request.getNewPassword());
+        userService.changePassword(
+                userId, request.getOldPassword(), request.getNewPassword(),
+                currentUserResolver.requireCurrentUser());
         return ResponseEntity.ok(Result.success(null, "密码修改成功"));
     }
 
@@ -224,8 +228,9 @@ public class UserController {
     @PostMapping("/me/change-password")
     public ResponseEntity<Result<Void>> changeMyPassword(
             @Valid @RequestBody UserPasswordChangeRequest request) {
-        Long currentUserId = securityContextUtil.getCurrentUserId();
-        userService.changePassword(currentUserId, request.getOldPassword(), request.getNewPassword());
+        CurrentUser currentUser = currentUserResolver.requireCurrentUser();
+        userService.changePassword(
+                currentUser.id(), request.getOldPassword(), request.getNewPassword(), currentUser);
         return ResponseEntity.ok(Result.success(null, "密码修改成功"));
     }
 
@@ -301,7 +306,7 @@ public class UserController {
         if (userId == null || userId <= 0) {
             throw new IllegalArgumentException("用户ID无效");
         }
-        userService.activateUser(userId);
+        userService.activateUser(userId, currentUserResolver.requireCurrentUser());
         return ResponseEntity.ok(Result.success(null, "用户已启用"));
     }
 
@@ -315,7 +320,7 @@ public class UserController {
         if (userId == null || userId <= 0) {
             throw new IllegalArgumentException("用户ID无效");
         }
-        userService.deactivateUser(userId);
+        userService.deactivateUser(userId, currentUserResolver.requireCurrentUser());
         return ResponseEntity.ok(Result.success(null, "用户已禁用"));
     }
 
@@ -329,7 +334,7 @@ public class UserController {
         if (userId == null || userId <= 0) {
             throw new IllegalArgumentException("用户ID无效");
         }
-        userService.lockUser(userId);
+        userService.lockUser(userId, currentUserResolver.requireCurrentUser());
         return ResponseEntity.ok(Result.success(null, "用户已锁定"));
     }
 
@@ -343,7 +348,7 @@ public class UserController {
         if (userId == null || userId <= 0) {
             throw new IllegalArgumentException("用户ID无效");
         }
-        userService.unlockUser(userId);
+        userService.unlockUser(userId, currentUserResolver.requireCurrentUser());
         return ResponseEntity.ok(Result.success(null, "用户已解锁"));
     }
 
@@ -359,7 +364,7 @@ public class UserController {
         if (userId == null || userId <= 0) {
             throw new IllegalArgumentException("用户ID无效");
         }
-        userService.deleteUser(userId, softDelete);
+        userService.deleteUser(userId, softDelete, currentUserResolver.requireCurrentUser());
         return ResponseEntity.ok(Result.success(null, softDelete ? "用户已禁用" : "用户已删除"));
     }
 

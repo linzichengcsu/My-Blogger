@@ -4,6 +4,8 @@ import tools.jackson.databind.ObjectMapper;
 import csulzc.My_Personal_Blogger.api.dto.category.*;
 import csulzc.My_Personal_Blogger.api.dto.common.PageResponseDTO;
 import csulzc.My_Personal_Blogger.config.JwtProperties;
+import csulzc.My_Personal_Blogger.security.CurrentUser;
+import csulzc.My_Personal_Blogger.security.CurrentUserResolver;
 import csulzc.My_Personal_Blogger.security.JwtTokenProvider;
 import csulzc.My_Personal_Blogger.service.infrastructure.JwtBlacklistService;
 import csulzc.My_Personal_Blogger.service.business.CategoryService;
@@ -64,12 +66,21 @@ class CategoryControllerTest {
     @MockitoBean
     private CategoryService categoryService;
 
+    @MockitoBean
+    private CurrentUserResolver currentUserResolver;
+
+    private final CurrentUser currentUser =
+            new CurrentUser(1L, "testuser", csulzc.My_Personal_Blogger.domain.entity.User.UserRole.USER,
+                    csulzc.My_Personal_Blogger.domain.entity.User.UserStatus.ACTIVE);
+
     private CategoryRequest createRequest;
     private CategoryDTO categoryDTO;
     private CategoryStatDTO categoryStatDTO;
 
     @BeforeEach
     void setUp() {
+        given(currentUserResolver.requireCurrentUser()).willReturn(currentUser);
+
         createRequest = CategoryRequest.builder()
                 .name("Java编程")
                 .description("Java相关技术文章")
@@ -93,7 +104,7 @@ class CategoryControllerTest {
     @Order(1)
     @DisplayName("测试创建分类 - 成功")
     void testCreateCategory_Success() throws Exception {
-        given(categoryService.createCategory(any(CategoryRequest.class)))
+        given(categoryService.createCategory(any(CurrentUser.class), any(CategoryRequest.class)))
                 .willReturn(categoryDTO);
 
         mockMvc.perform(post("/api/categories")
@@ -105,7 +116,7 @@ class CategoryControllerTest {
                 .andExpect(jsonPath("$.data.name").value("Java编程"))
                 .andExpect(jsonPath("$.data.description").value("Java相关技术文章"));
 
-        then(categoryService).should().createCategory(any(CategoryRequest.class));
+        then(categoryService).should().createCategory(any(CurrentUser.class), any(CategoryRequest.class));
     }
 
     @Test
@@ -155,7 +166,7 @@ class CategoryControllerTest {
                 .articleCount(5)
                 .build();
 
-        given(categoryService.updateCategory(eq(categoryId), any(CategoryRequest.class)))
+        given(categoryService.updateCategory(eq(categoryId), any(CurrentUser.class), any(CategoryRequest.class)))
                 .willReturn(updatedCategory);
 
         mockMvc.perform(put("/api/categories/{categoryId}", categoryId)
@@ -166,7 +177,7 @@ class CategoryControllerTest {
                 .andExpect(jsonPath("$.message").value("收藏夹更新成功"))
                 .andExpect(jsonPath("$.data.name").value("Java高级编程"));
 
-        then(categoryService).should().updateCategory(eq(categoryId), any(CategoryRequest.class));
+        then(categoryService).should().updateCategory(eq(categoryId), any(CurrentUser.class), any(CategoryRequest.class));
     }
 
     @Test
@@ -358,14 +369,14 @@ class CategoryControllerTest {
     @DisplayName("测试删除分类 - 成功")
     void testDeleteCategory_Success() throws Exception {
         Long categoryId = 1L;
-        doNothing().when(categoryService).deleteCategory(eq(categoryId));
+        doNothing().when(categoryService).deleteCategory(eq(categoryId), any(CurrentUser.class));
 
         mockMvc.perform(delete("/api/categories/{categoryId}", categoryId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.message").value("收藏夹删除成功"));
 
-        then(categoryService).should().deleteCategory(eq(categoryId));
+        then(categoryService).should().deleteCategory(eq(categoryId), any(CurrentUser.class));
     }
 
     @Test
@@ -382,7 +393,7 @@ class CategoryControllerTest {
     void testDeleteCategoryAndTransferArticles_Success() throws Exception {
         Long categoryId = 1L;
         Long targetCategoryId = 2L;
-        doNothing().when(categoryService).deleteCategoryAndTransferArticles(eq(categoryId), eq(targetCategoryId));
+        doNothing().when(categoryService).deleteCategoryAndTransferArticles(eq(categoryId), eq(targetCategoryId), any(CurrentUser.class));
 
         mockMvc.perform(delete("/api/categories/{categoryId}/transfer", categoryId)
                         .param("targetCategoryId", String.valueOf(targetCategoryId)))
@@ -390,7 +401,7 @@ class CategoryControllerTest {
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.message").value("收藏夹删除成功，文章已转移"));
 
-        then(categoryService).should().deleteCategoryAndTransferArticles(eq(categoryId), eq(targetCategoryId));
+        then(categoryService).should().deleteCategoryAndTransferArticles(eq(categoryId), eq(targetCategoryId), any(CurrentUser.class));
     }
 
     @Test

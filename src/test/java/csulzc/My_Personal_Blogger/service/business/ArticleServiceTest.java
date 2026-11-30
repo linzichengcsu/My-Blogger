@@ -5,7 +5,8 @@ import csulzc.My_Personal_Blogger.api.dto.user.UserProfileDTO;
 import csulzc.My_Personal_Blogger.domain.entity.*;
 import csulzc.My_Personal_Blogger.repository.*;
 import csulzc.My_Personal_Blogger.search.ArticleSearchService;
-import csulzc.My_Personal_Blogger.security.SecurityContextUtil;
+import csulzc.My_Personal_Blogger.security.AuthorizationGuard;
+import csulzc.My_Personal_Blogger.security.CurrentUser;
 import csulzc.My_Personal_Blogger.service.infrastructure.ArticleStatService;
 import csulzc.My_Personal_Blogger.api.dto.article.*;
 import org.junit.jupiter.api.*;
@@ -15,8 +16,6 @@ import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.context.annotation.Import;
 
@@ -31,7 +30,7 @@ import static org.mockito.Mockito.*;
 
 @DataJpaTest
 @ActiveProfiles("test")
-@Import({ArticleService.class, CategoryService.class, TagService.class, SecurityContextUtil.class,
+@Import({ArticleService.class, CategoryService.class, TagService.class, AuthorizationGuard.class,
         ArticleListAssembler.class, ArticleSearchService.class, csulzc.My_Personal_Blogger.config.ElasticsearchProperties.class})
 @DisplayName("ArticleService 测试")
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
@@ -66,8 +65,7 @@ public class ArticleServiceTest {
     @Autowired
     private TagService tagService;
 
-    @Autowired
-    private SecurityContextUtil securityContextUtil;
+    private CurrentUser currentUser;
 
     private ArticleCreateRequest articleCreateRequest;
     private ArticleUpdateRequest articleUpdateRequest;
@@ -80,10 +78,8 @@ public class ArticleServiceTest {
     private User testUser;
     private Category testCategory;
 
-    private void setCurrentUser(Long userId) {
-        UsernamePasswordAuthenticationToken authentication =
-                new UsernamePasswordAuthenticationToken(userId, null, List.of());
-        SecurityContextHolder.getContext().setAuthentication(authentication);
+    private CurrentUser user(Long userId) {
+        return new CurrentUser(userId, "user-" + userId, User.UserRole.USER, User.UserStatus.ACTIVE);
     }
 
 
@@ -196,21 +192,20 @@ public class ArticleServiceTest {
                 .favoriteCount(0)
                 .build();
 
-        setCurrentUser(testUserId);
+        currentUser = user(testUserId);
     }
 
     @AfterEach
     void tearDown()
     {
         entityManager.clear();
-        SecurityContextHolder.clearContext();
     }
 
     @Test
     @Order(1)
     @DisplayName("测试创建文章 - 成功")
     void testCreateArticle_Success() {
-        ArticleDetailDTO result = articleService.createArticle(articleCreateRequest);
+        ArticleDetailDTO result = articleService.createArticle(currentUser, articleCreateRequest);
 
         assertNotNull(result);
         assertEquals("测试文章", result.getTitle());
@@ -226,7 +221,7 @@ public class ArticleServiceTest {
     void testUpdateArticle_Success() {
         Long articleId = testArticleId;
 
-        ArticleDetailDTO result = articleService.updateArticle(articleId, articleUpdateRequest);
+        ArticleDetailDTO result = articleService.updateArticle(articleId, currentUser, articleUpdateRequest);
 
         assertNotNull(result);
         assertEquals("更新后的标题", result.getTitle());
@@ -241,7 +236,7 @@ public class ArticleServiceTest {
         Long nonExistentId = 999L;
 
         assertThrows(jakarta.persistence.EntityNotFoundException.class, () -> {
-            articleService.updateArticle(nonExistentId, articleUpdateRequest);
+            articleService.updateArticle(nonExistentId, currentUser, articleUpdateRequest);
         });
     }
 
@@ -252,10 +247,10 @@ public class ArticleServiceTest {
         Long anotherUserId = 999L;
         Long articleId = testArticleId;
 
-        setCurrentUser(anotherUserId);
+        currentUser = user(anotherUserId);
 
         assertThrows(SecurityException.class, () -> {
-            articleService.updateArticle(articleId, articleUpdateRequest);
+            articleService.updateArticle(articleId, currentUser, articleUpdateRequest);
         });
     }
 
@@ -265,7 +260,7 @@ public class ArticleServiceTest {
     void testPublishArticle_Success() {
         Long articleId = testArticleId;
 
-        ArticleDetailDTO result = articleService.publishArticle(articleId);
+        ArticleDetailDTO result = articleService.publishArticle(articleId, currentUser);
 
         assertNotNull(result);
         assertEquals(Article.ArticleStatus.RELEASE, result.getStatus());
@@ -278,7 +273,7 @@ public class ArticleServiceTest {
         Long nonExistentId = 999L;
 
         assertThrows(jakarta.persistence.EntityNotFoundException.class, () -> {
-            articleService.publishArticle(nonExistentId);
+            articleService.publishArticle(nonExistentId, currentUser);
         });
     }
 
@@ -288,7 +283,7 @@ public class ArticleServiceTest {
     void testArchiveArticle_Success() {
         Long articleId = testArticleId;
 
-        ArticleDetailDTO result = articleService.archiveArticle(articleId);
+        ArticleDetailDTO result = articleService.archiveArticle(articleId, currentUser);
 
         assertNotNull(result);
         assertEquals(Article.ArticleStatus.ARCHIVE, result.getStatus());
@@ -301,10 +296,10 @@ public class ArticleServiceTest {
         Long articleId = testArticleId;
         Long anotherUserId = 999L;
 
-        setCurrentUser(anotherUserId);
+        currentUser = user(anotherUserId);
 
         assertThrows(SecurityException.class, () -> {
-            articleService.archiveArticle(articleId);
+            articleService.archiveArticle(articleId, currentUser);
         });
     }
 
@@ -365,7 +360,7 @@ public class ArticleServiceTest {
         entityManager.flush();
 
         Pageable pageable = PageRequest.of(0, 10);
-        var result = articleService.getArticlesByAuthor(testUser, pageable);
+        var result = articleService.getArticlesByAuthor(testUserId, true, pageable);
 
         assertNotNull(result);
         assertThat(result.getContent()).hasSize(4);
@@ -406,7 +401,7 @@ public class ArticleServiceTest {
     void testDeleteArticle_Success() {
         Long articleId = testArticleId;
 
-        articleService.deleteArticle(articleId);
+        articleService.deleteArticle(articleId, currentUser);
 
         Optional<Article> deleted = articleRepository.findById(articleId);
         assertThat(deleted).isEmpty();
@@ -419,7 +414,7 @@ public class ArticleServiceTest {
         Long nonExistentId = 999L;
 
         assertThrows(jakarta.persistence.EntityNotFoundException.class, () -> {
-            articleService.deleteArticle(nonExistentId);
+            articleService.deleteArticle(nonExistentId, currentUser);
         });
     }
 
@@ -430,10 +425,10 @@ public class ArticleServiceTest {
         Long articleId = testArticleId;
         Long anotherUserId = 999L;
 
-        setCurrentUser(anotherUserId);
+        currentUser = user(anotherUserId);
 
         assertThrows(SecurityException.class, () -> {
-            articleService.deleteArticle(articleId);
+            articleService.deleteArticle(articleId, currentUser);
         });
     }
 
@@ -448,7 +443,7 @@ public class ArticleServiceTest {
                 .build();
 
         assertThrows(jakarta.persistence.EntityNotFoundException.class, () -> {
-            articleService.createArticle(invalidRequest);
+            articleService.createArticle(currentUser, invalidRequest);
         });
     }
 
@@ -463,7 +458,7 @@ public class ArticleServiceTest {
                     .categoryIds(Set.of(testCategory.getId()))
                     .status(Article.ArticleStatus.RELEASE)
                     .build();
-            articleService.createArticle(request);
+            articleService.createArticle(currentUser, request);
         }
         entityManager.flush();
 
@@ -485,13 +480,13 @@ public class ArticleServiceTest {
                 .categoryIds(Set.of(testCategory.getId()))
                 .status(Article.ArticleStatus.DRAFT)
                 .build();
-        ArticleDetailDTO draftArticle = articleService.createArticle(draftRequest);
+        ArticleDetailDTO draftArticle = articleService.createArticle(currentUser, draftRequest);
         Long articleId = draftArticle.getId();
 
-        ArticleDetailDTO releasedArticle = articleService.publishArticle(articleId);
+        ArticleDetailDTO releasedArticle = articleService.publishArticle(articleId, currentUser);
         assertThat(releasedArticle.getStatus()).isEqualTo(Article.ArticleStatus.RELEASE);
 
-        ArticleDetailDTO archivedArticle = articleService.archiveArticle(articleId);
+        ArticleDetailDTO archivedArticle = articleService.archiveArticle(articleId, currentUser);
         assertThat(archivedArticle.getStatus()).isEqualTo(Article.ArticleStatus.ARCHIVE);
     }
 
@@ -504,7 +499,7 @@ public class ArticleServiceTest {
                 .build();
         Long articleId = testArticleId;
 
-        ArticleDetailDTO result = articleService.updateArticle(articleId, partialUpdate);
+        ArticleDetailDTO result = articleService.updateArticle(articleId, currentUser, partialUpdate);
 
         assertEquals("只更新标题", result.getTitle());
         assertEquals("这是测试文章的内容", result.getContent());
@@ -654,11 +649,11 @@ public class ArticleServiceTest {
         entityManager.persist(article);
         entityManager.flush();
         Long articleId = article.getId();
-        setCurrentUser(testUserId);
+        currentUser = user(testUserId);
         when(articleStatService.recordLike(articleId, testUserId)).thenReturn(true);
 
         // When - 执行点赞
-        boolean accepted = articleService.likeArticle(articleId);
+        boolean accepted = articleService.likeArticle(articleId, currentUser);
 
         // Then - 点赞请求交给计数服务处理
         assertThat(accepted).isTrue();
@@ -693,14 +688,14 @@ public class ArticleServiceTest {
     @DisplayName("测试删除文章 - 同步清理点赞记录")
     void testDeleteArticle_CleansUpLikes() {
         Long articleId = testArticleId;
-        setCurrentUser(testUserId);
+        currentUser = user(testUserId);
         articleLikeRepository.save(ArticleLike.builder()
                 .articleId(articleId)
                 .userId(testUserId)
                 .build());
         entityManager.flush();
 
-        articleService.deleteArticle(articleId);
+        articleService.deleteArticle(articleId, currentUser);
 
         assertThat(articleLikeRepository.existsByArticleIdAndUserId(articleId, testUserId)).isFalse();
         assertThat(articleRepository.findById(articleId)).isEmpty();
@@ -717,7 +712,7 @@ public class ArticleServiceTest {
                 .status(Article.ArticleStatus.RELEASE)
                 .build();
 
-        ArticleDetailDTO result = articleService.createArticle(request);
+        ArticleDetailDTO result = articleService.createArticle(currentUser, request);
 
         assertThat(result.getTags()).containsExactlyInAnyOrder("Java", "Spring");
         assertThat(tagRepository.findAll()).hasSize(2);
@@ -730,12 +725,12 @@ public class ArticleServiceTest {
     void testUpdateArticle_ReplacesAndClearsTags() {
         tagService.saveArticleTags(testArticleId, List.of("旧标签"));
 
-        ArticleDetailDTO updated = articleService.updateArticle(testArticleId,
+        ArticleDetailDTO updated = articleService.updateArticle(testArticleId, currentUser,
                 ArticleUpdateRequest.builder().tags(List.of("新标签1", "新标签2")).build());
         assertThat(updated.getTags()).containsExactlyInAnyOrder("新标签1", "新标签2");
         assertThat(articleTagRepository.findByArticleId(testArticleId)).hasSize(2);
 
-        ArticleDetailDTO cleared = articleService.updateArticle(testArticleId,
+        ArticleDetailDTO cleared = articleService.updateArticle(testArticleId, currentUser,
                 ArticleUpdateRequest.builder().tags(List.of()).build());
         assertThat(cleared.getTags()).isEmpty();
         assertThat(articleTagRepository.findByArticleId(testArticleId)).isEmpty();
@@ -752,8 +747,8 @@ public class ArticleServiceTest {
                 .title("文章乙").content("内容乙的长度足够二十个字符以上啊啊啊啊")
                 .tags(List.of("共享", "独有")).status(Article.ArticleStatus.RELEASE).build();
 
-        articleService.createArticle(r1);
-        articleService.createArticle(r2);
+        articleService.createArticle(currentUser, r1);
+        articleService.createArticle(currentUser, r2);
 
         assertThat(tagRepository.findAll()).hasSize(2);
         assertThat(tagRepository.findByName("共享")).isPresent();
@@ -766,12 +761,12 @@ public class ArticleServiceTest {
         ArticleCreateRequest request = ArticleCreateRequest.builder()
                 .title("待删带标签文章").content("内容长度足够二十个字符以上啊啊啊啊")
                 .tags(List.of("清理测试")).status(Article.ArticleStatus.RELEASE).build();
-        Long id = articleService.createArticle(request).getId();
+        Long id = articleService.createArticle(currentUser, request).getId();
 
         assertThat(articleTagRepository.findByArticleId(id)).hasSize(1);
 
-        setCurrentUser(testUserId);
-        articleService.deleteArticle(id);
+        currentUser = user(testUserId);
+        articleService.deleteArticle(id, currentUser);
 
         assertThat(articleTagRepository.findByArticleId(id)).isEmpty();
         assertThat(tagRepository.findByName("清理测试")).isPresent();

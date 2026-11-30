@@ -9,7 +9,8 @@ import csulzc.My_Personal_Blogger.repository.CommentRepository;
 import csulzc.My_Personal_Blogger.repository.UserRepository;
 import csulzc.My_Personal_Blogger.security.JwtTokenProvider;
 import csulzc.My_Personal_Blogger.security.PasswordValidator;
-import csulzc.My_Personal_Blogger.security.SecurityContextUtil;
+import csulzc.My_Personal_Blogger.security.AuthorizationGuard;
+import csulzc.My_Personal_Blogger.security.CurrentUser;
 import csulzc.My_Personal_Blogger.service.infrastructure.LightweightMailService;
 import csulzc.My_Personal_Blogger.service.infrastructure.JwtBlacklistService;
 import csulzc.My_Personal_Blogger.service.infrastructure.LoginAttemptService;
@@ -48,7 +49,7 @@ public class UserService {
     private final CommentRepository commentRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
-    private final SecurityContextUtil securityContextUtil;
+    private final AuthorizationGuard authorizationGuard;
     private final PasswordValidator passwordValidator;
     private final JwtBlacklistService jwtBlacklistService;
     private final LoginAttemptService loginAttemptService;
@@ -240,12 +241,12 @@ public class UserService {
     /**
      * 根据 ID 获取用户详情
      */
-    public UserDetailDTO getUserDetail(Long userId) {
+    public UserDetailDTO getUserDetail(Long userId, CurrentUser currentUser) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new EntityNotFoundException("用户不存在"));
 
         // 校验当前登录用户是否为本人或管理员
-        securityContextUtil.validateOwnershipOrAdmin(userId, "用户信息");
+        authorizationGuard.requireOwnerOrAdmin(currentUser, userId, "用户信息");
 
         return convertToDetailDTO(user);
     }
@@ -285,12 +286,12 @@ public class UserService {
      * 更新用户信息
      */
     @Transactional
-    public UserDetailDTO updateUser(Long userId, UserUpdateRequest request) {
+    public UserDetailDTO updateUser(Long userId, UserUpdateRequest request, CurrentUser currentUser) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new EntityNotFoundException("用户不存在"));
 
         // 校验当前登录用户是否为本人或管理员
-        securityContextUtil.validateOwnershipOrAdmin(userId, "用户信息");
+        authorizationGuard.requireOwnerOrAdmin(currentUser, userId, "用户信息");
 
         // 更新字段
         if (StringUtils.hasText(request.getDisplayName())) {
@@ -350,12 +351,8 @@ public class UserService {
      * 修改密码
      */
     @Transactional
-    public void changePassword(Long userId, String oldPassword, String newPassword) {
-        Long currentUserId = securityContextUtil.getCurrentUserId();
-
-        if (!currentUserId.equals(userId) && !securityContextUtil.isAdmin()) {
-            throw new SecurityException("无权限修改此用户密码");
-        }
+    public void changePassword(Long userId, String oldPassword, String newPassword, CurrentUser currentUser) {
+        authorizationGuard.requireOwnerOrAdmin(currentUser, userId, "用户密码");
 
         passwordValidator.validate(newPassword);
 
@@ -444,10 +441,8 @@ public class UserService {
      * 启用用户
      */
     @Transactional
-    public void activateUser(Long userId) {
-        if (!securityContextUtil.isAdmin()) {
-            throw new SecurityException("只有管理员可以启用用户");
-        }
+    public void activateUser(Long userId, CurrentUser currentUser) {
+        authorizationGuard.requireAdmin(currentUser);
 
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new EntityNotFoundException("用户不存在"));
@@ -461,10 +456,8 @@ public class UserService {
      * 禁用用户
      */
     @Transactional
-    public void deactivateUser(Long userId) {
-        if (!securityContextUtil.isAdmin()) {
-            throw new SecurityException("只有管理员可以禁用用户");
-        }
+    public void deactivateUser(Long userId, CurrentUser currentUser) {
+        authorizationGuard.requireAdmin(currentUser);
 
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new EntityNotFoundException("用户不存在"));
@@ -478,10 +471,8 @@ public class UserService {
      * 锁定用户
      */
     @Transactional
-    public void lockUser(Long userId) {
-        if (!securityContextUtil.isAdmin()) {
-            throw new SecurityException("只有管理员可以锁定用户");
-        }
+    public void lockUser(Long userId, CurrentUser currentUser) {
+        authorizationGuard.requireAdmin(currentUser);
 
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new EntityNotFoundException("用户不存在"));
@@ -494,10 +485,8 @@ public class UserService {
      * 解锁用户
      */
     @Transactional
-    public void unlockUser(Long userId) {
-        if (!securityContextUtil.isAdmin()) {
-            throw new SecurityException("只有管理员可以解锁用户");
-        }
+    public void unlockUser(Long userId, CurrentUser currentUser) {
+        authorizationGuard.requireAdmin(currentUser);
 
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new EntityNotFoundException("用户不存在"));
@@ -510,10 +499,8 @@ public class UserService {
      * 删除用户（软删除或硬删除）
      */
     @Transactional
-    public void deleteUser(Long userId, boolean softDelete) {
-        if (!securityContextUtil.isAdmin()) {
-            throw new SecurityException("只有管理员可以删除用户");
-        }
+    public void deleteUser(Long userId, boolean softDelete, CurrentUser currentUser) {
+        authorizationGuard.requireAdmin(currentUser);
 
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new EntityNotFoundException("用户不存在"));

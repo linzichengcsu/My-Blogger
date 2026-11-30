@@ -5,8 +5,10 @@ import csulzc.My_Personal_Blogger.api.dto.common.PageRequestDTO;
 import csulzc.My_Personal_Blogger.api.dto.common.PageResponseDTO;
 import csulzc.My_Personal_Blogger.api.dto.common.BatchIdRequest;
 import csulzc.My_Personal_Blogger.api.response.Result;
+import csulzc.My_Personal_Blogger.security.AuthorizationGuard;
+import csulzc.My_Personal_Blogger.security.CurrentUser;
+import csulzc.My_Personal_Blogger.security.CurrentUserResolver;
 import csulzc.My_Personal_Blogger.service.business.ArticleService;
-import csulzc.My_Personal_Blogger.service.business.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -25,14 +27,16 @@ import org.springframework.web.bind.annotation.*;
 public class ArticleController {
 
     private final ArticleService articleService;
-    private final UserService userService;
+    private final CurrentUserResolver currentUserResolver;
+    private final AuthorizationGuard authorizationGuard;
 
     @PostMapping
     @Operation(summary = "创建文章", description = "需要登录，自动使用当前用户作为作者")
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<Result<ArticleDetailDTO>> createArticle(
             @Valid @RequestBody ArticleCreateRequest request) {
-        ArticleDetailDTO article = articleService.createArticle(request);
+        ArticleDetailDTO article = articleService.createArticle(
+                currentUserResolver.requireCurrentUser(), request);
         return ResponseEntity.ok(Result.success(article, "文章创建成功"));
     }
 
@@ -45,7 +49,8 @@ public class ArticleController {
         if (articleId == null || articleId <= 0) {
             throw new IllegalArgumentException("文章ID无效");
         }
-        ArticleDetailDTO article = articleService.updateArticle(articleId, request);
+        ArticleDetailDTO article = articleService.updateArticle(
+                articleId, currentUserResolver.requireCurrentUser(), request);
         return ResponseEntity.ok(Result.success(article, "文章更新成功"));
     }
 
@@ -57,7 +62,8 @@ public class ArticleController {
         if (articleId == null || articleId <= 0) {
             throw new IllegalArgumentException("文章ID无效");
         }
-        ArticleDetailDTO article = articleService.publishArticle(articleId);
+        ArticleDetailDTO article = articleService.publishArticle(
+                articleId, currentUserResolver.requireCurrentUser());
         return ResponseEntity.ok(Result.success(article, "文章发布成功"));
     }
 
@@ -69,7 +75,8 @@ public class ArticleController {
         if (articleId == null || articleId <= 0) {
             throw new IllegalArgumentException("文章ID无效");
         }
-        ArticleDetailDTO article = articleService.archiveArticle(articleId);
+        ArticleDetailDTO article = articleService.archiveArticle(
+                articleId, currentUserResolver.requireCurrentUser());
         return ResponseEntity.ok(Result.success(article, "文章归档成功"));
     }
 
@@ -118,18 +125,11 @@ public class ArticleController {
         if (pageRequest.getSize() <= 0 || pageRequest.getSize() > 100) {
             throw new IllegalArgumentException("每页大小必须在1-100之间");
         }
-        // 该端点为公开访问 (SecurityConfig 放行 GET /api/articles/**)，必须走不校验归属权的
-        // getUserProfile；若用 getUserDetail 会触发 validateOwnershipOrAdmin，匿名访客拿到 403。
-        var user = userService.getUserProfile(authorId);
-        var author = new csulzc.My_Personal_Blogger.domain.entity.User();
-        author.setId(user.getId());
-        author.setUsername(user.getUsername());
-        author.setDisplayName(user.getDisplayName());
-        author.setAvatar(user.getAvatar());
-        author.setBio(user.getBio());
-        author.setCreatedAt(user.getCreatedAt());
+        CurrentUser currentUser = currentUserResolver.currentUserOrNull();
+        boolean includeAllStatuses = authorizationGuard.canViewAllStatuses(currentUser, authorId);
         Pageable pageable = pageRequest.toPageable();
-        PageResponseDTO<ArticleListItemDTO> articles = articleService.getArticlesByAuthor(author, pageable);
+        PageResponseDTO<ArticleListItemDTO> articles =
+                articleService.getArticlesByAuthor(authorId, includeAllStatuses, pageable);
         return ResponseEntity.ok(Result.success(articles));
     }
 
@@ -190,13 +190,13 @@ public class ArticleController {
         if (articleId == null || articleId <= 0) {
             throw new IllegalArgumentException("文章ID无效");
         }
-        articleService.deleteArticle(articleId);
+        articleService.deleteArticle(articleId, currentUserResolver.requireCurrentUser());
         return ResponseEntity.ok(Result.success(null, "文章删除成功"));
     }
 
     @PostMapping("/batch/publish")
     @Operation(summary = "批量发布文章", description = "需要管理员权限")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Result<Integer>> batchPublishArticles(
             @Valid @RequestBody BatchIdRequest request) {
         if (request.getIds() == null || request.getIds().isEmpty()) {
@@ -208,7 +208,7 @@ public class ArticleController {
 
     @PostMapping("/batch/archive")
     @Operation(summary = "批量归档文章", description = "需要管理员权限")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Result<Integer>> batchArchiveArticles(
             @Valid @RequestBody BatchIdRequest request) {
         if (request.getIds() == null || request.getIds().isEmpty()) {
@@ -220,7 +220,7 @@ public class ArticleController {
 
     @PostMapping("/batch/delete")
     @Operation(summary = "批量删除文章", description = "需要管理员权限")
-    @PreAuthorize("isAuthenticated()")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Result<Integer>> batchDeleteArticles(
             @Valid @RequestBody BatchIdRequest request) {
         if (request.getIds() == null || request.getIds().isEmpty()) {
@@ -237,7 +237,8 @@ public class ArticleController {
         if (articleId == null || articleId <= 0) {
             throw new IllegalArgumentException("文章ID无效");
         }
-        boolean accepted = articleService.likeArticle(articleId);
+        boolean accepted = articleService.likeArticle(
+                articleId, currentUserResolver.requireCurrentUser());
         return ResponseEntity.ok(Result.success(null, accepted ? "点赞成功" : "请勿重复点赞"));
     }
 

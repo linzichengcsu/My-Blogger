@@ -9,7 +9,8 @@ import csulzc.My_Personal_Blogger.repository.*;
 import csulzc.My_Personal_Blogger.search.ArticleIndexEvent;
 import csulzc.My_Personal_Blogger.search.ArticleIndexPayload;
 import csulzc.My_Personal_Blogger.search.ArticleSearchService;
-import csulzc.My_Personal_Blogger.security.SecurityContextUtil;
+import csulzc.My_Personal_Blogger.security.AuthorizationGuard;
+import csulzc.My_Personal_Blogger.security.CurrentUser;
 import csulzc.My_Personal_Blogger.service.infrastructure.ArticleStatService;
 import csulzc.My_Personal_Blogger.notification.NotificationTriggeredEvent;
 import lombok.RequiredArgsConstructor;
@@ -46,7 +47,7 @@ public class ArticleService {
     private final ArticleTagRepository articleTagRepository;
     private final TagService tagService;
     private final ArticleStatService articleStatService;
-    private final SecurityContextUtil securityContextUtil;
+    private final AuthorizationGuard authorizationGuard;
     private final ArticleSearchService articleSearchService;
     private final ArticleListAssembler articleListAssembler;
     private final ApplicationEventPublisher applicationEventPublisher;
@@ -56,8 +57,10 @@ public class ArticleService {
      */
     @CacheEvict(cacheNames = "article:list", allEntries = true)
     @Transactional(timeout = 30)
-    public ArticleDetailDTO createArticle(@Valid ArticleCreateRequest request) {
-        User author = securityContextUtil.getCurrentUserAndValidateStatus();
+    public ArticleDetailDTO createArticle(CurrentUser currentUser, @Valid ArticleCreateRequest request) {
+        authorizationGuard.requireActive(currentUser);
+        User author = userRepository.findById(currentUser.id())
+                .orElseThrow(() -> new EntityNotFoundException("用户不存在"));
 
         Article article = Article.builder()
                 .title(request.getTitle())
@@ -104,16 +107,15 @@ public class ArticleService {
             @CacheEvict(cacheNames = "article:list", allEntries = true)
     })
     @Transactional(timeout = 30)
-    public ArticleDetailDTO updateArticle(Long articleId, @Valid ArticleUpdateRequest request) {
+    public ArticleDetailDTO updateArticle(Long articleId, CurrentUser currentUser, @Valid ArticleUpdateRequest request) {
         Article article = articleRepository.findById(articleId)
                 .orElseThrow(() -> new EntityNotFoundException("文章不存在"));
 
-        Long currentUserId = securityContextUtil.getCurrentUserId();
         User author = article.getAuthor();
         if (author == null) {
             throw new IllegalStateException("文章作者信息缺失");
         }
-        securityContextUtil.validateOwnershipOrAdmin(author.getId(), "文章");
+        authorizationGuard.requireOwnerOrAdmin(currentUser, author.getId(), "文章");
 
         if (request.getTitle() != null) {
             article.setTitle(request.getTitle());
@@ -171,7 +173,7 @@ public class ArticleService {
             @CacheEvict(cacheNames = "article:list", allEntries = true)
     })
     @Transactional(timeout = 30)
-    public ArticleDetailDTO publishArticle(Long articleId) {
+    public ArticleDetailDTO publishArticle(Long articleId, CurrentUser currentUser) {
         Article article = articleRepository.findById(articleId)
                 .orElseThrow(() -> new EntityNotFoundException("文章不存在"));
 
@@ -179,7 +181,7 @@ public class ArticleService {
         if (author == null) {
             throw new IllegalStateException("文章作者信息缺失");
         }
-        securityContextUtil.validateOwnershipOrAdmin(author.getId(), "文章");
+        authorizationGuard.requireOwnerOrAdmin(currentUser, author.getId(), "文章");
 
         article.setStatus(Article.ArticleStatus.RELEASE);
         Article publishedArticle = articleRepository.save(article);
@@ -199,7 +201,7 @@ public class ArticleService {
             @CacheEvict(cacheNames = "article:list", allEntries = true)
     })
     @Transactional(timeout = 30)
-    public ArticleDetailDTO archiveArticle(Long articleId) {
+    public ArticleDetailDTO archiveArticle(Long articleId, CurrentUser currentUser) {
         Article article = articleRepository.findById(articleId)
                 .orElseThrow(() -> new EntityNotFoundException("文章不存在"));
 
@@ -207,7 +209,7 @@ public class ArticleService {
         if (author == null) {
             throw new IllegalStateException("文章作者信息缺失");
         }
-        securityContextUtil.validateOwnershipOrAdmin(author.getId(), "文章");
+        authorizationGuard.requireOwnerOrAdmin(currentUser, author.getId(), "文章");
 
         article.setStatus(Article.ArticleStatus.ARCHIVE);
         Article archivedArticle = articleRepository.save(article);
@@ -244,13 +246,12 @@ public class ArticleService {
      * 缓存 key 包含可见性标识，避免不同身份串数据。
      */
     @Cacheable(cacheNames = "article:list",
-            key = "#author.id + ':' + #pageable + ':' + @securityContextUtil.canViewAllStatuses(#author.id)",
+            key = "#authorId + ':' + #pageable + ':' + #includeAllStatuses",
             sync = true)
-    public PageResponseDTO<ArticleListItemDTO> getArticlesByAuthor(User author, Pageable pageable) {
-        boolean viewAll = securityContextUtil.canViewAllStatuses(author.getId());
-        Page<Article> articlePage = viewAll
-                ? articleRepository.findByAuthorAndStatus(author, null, pageable)
-                : articleRepository.findByAuthorAndStatus(author, Article.ArticleStatus.RELEASE, pageable);
+    public PageResponseDTO<ArticleListItemDTO> getArticlesByAuthor(Long authorId, boolean includeAllStatuses, Pageable pageable) {
+        Page<Article> articlePage = includeAllStatuses
+                ? articleRepository.findByAuthorAndStatus(authorId, null, pageable)
+                : articleRepository.findByAuthorAndStatus(authorId, Article.ArticleStatus.RELEASE, pageable);
         return articleListAssembler.buildPageResponse(articlePage);
     }
 
@@ -281,7 +282,7 @@ public class ArticleService {
             @CacheEvict(cacheNames = "article:list", allEntries = true)
     })
     @Transactional(timeout = 30)
-    public void deleteArticle(Long articleId) {
+    public void deleteArticle(Long articleId, CurrentUser currentUser) {
         Article article = articleRepository.findById(articleId)
                 .orElseThrow(() -> new EntityNotFoundException("文章不存在"));
 
@@ -289,7 +290,7 @@ public class ArticleService {
         if (author == null) {
             throw new IllegalStateException("文章作者信息缺失");
         }
-        securityContextUtil.validateOwnershipOrAdmin(author.getId(), "文章");
+        authorizationGuard.requireOwnerOrAdmin(currentUser, author.getId(), "文章");
 
         // 先删分类关联与评论（各一条批量 SQL），再删文章本身；
         // 评论先删回复再删顶级，避免自引用外键约束冲突
@@ -380,8 +381,8 @@ public class ArticleService {
      * @return true 表示本次点赞被接受；false 表示重复点赞或文章不存在
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public boolean likeArticle(Long articleId) {
-        Long userId = securityContextUtil.getCurrentUserId();
+    public boolean likeArticle(Long articleId, CurrentUser currentUser) {
+        Long userId = currentUser.id();
         boolean accepted = articleStatService.recordLike(articleId, userId);
         if (accepted) {
             publishLikeArticleNotification(articleId, userId);

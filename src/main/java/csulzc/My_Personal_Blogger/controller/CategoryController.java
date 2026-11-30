@@ -3,6 +3,7 @@ package csulzc.My_Personal_Blogger.controller;
 import csulzc.My_Personal_Blogger.api.dto.category.*;
 import csulzc.My_Personal_Blogger.api.dto.common.PageResponseDTO;
 import csulzc.My_Personal_Blogger.api.response.Result;
+import csulzc.My_Personal_Blogger.security.CurrentUserResolver;
 import csulzc.My_Personal_Blogger.service.business.CategoryService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -21,6 +22,7 @@ import java.util.List;
 public class CategoryController {
 
     private final CategoryService categoryService;
+    private final CurrentUserResolver currentUserResolver;
 
     /**
      * 创建收藏夹
@@ -30,7 +32,8 @@ public class CategoryController {
     @Operation(summary = "创建收藏夹", description = "创建一个新的收藏夹")
     public ResponseEntity<Result<CategoryDTO>> createCategory(
             @Valid @RequestBody CategoryRequest request) {
-        CategoryDTO category = categoryService.createCategory(request);
+        CategoryDTO category = categoryService.createCategory(
+                currentUserResolver.requireCurrentUser(), request);
         return ResponseEntity.ok(Result.success(category, "收藏夹创建成功"));
     }
 
@@ -46,7 +49,8 @@ public class CategoryController {
         if (categoryId == null || categoryId <= 0) {
             throw new IllegalArgumentException("收藏夹ID无效");
         }
-        CategoryDTO category = categoryService.updateCategory(categoryId, request);
+        CategoryDTO category = categoryService.updateCategory(
+                categoryId, currentUserResolver.requireCurrentUser(), request);
         return ResponseEntity.ok(Result.success(category, "收藏夹更新成功"));
     }
 
@@ -105,7 +109,8 @@ public class CategoryController {
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "获取我的收藏夹", description = "获取当前登录用户创建的收藏夹列表")
     public ResponseEntity<Result<List<CategoryDTO>>> getMyCategories() {
-        List<CategoryDTO> categories = categoryService.getMyCategories();
+        List<CategoryDTO> categories = categoryService.getMyCategories(
+                currentUserResolver.requireCurrentUser());
         return ResponseEntity.ok(Result.success(categories));
     }
 
@@ -166,7 +171,7 @@ public class CategoryController {
         if (categoryId == null || categoryId <= 0) {
             throw new IllegalArgumentException("收藏夹ID无效");
         }
-        categoryService.deleteCategory(categoryId);
+        categoryService.deleteCategory(categoryId, currentUserResolver.requireCurrentUser());
         return ResponseEntity.ok(Result.success(null, "收藏夹删除成功"));
     }
 
@@ -182,7 +187,8 @@ public class CategoryController {
         if (categoryId == null || categoryId <= 0) {
             throw new IllegalArgumentException("收藏夹ID无效");
         }
-        categoryService.deleteCategoryAndTransferArticles(categoryId, targetCategoryId);
+        categoryService.deleteCategoryAndTransferArticles(
+                categoryId, targetCategoryId, currentUserResolver.requireCurrentUser());
         return ResponseEntity.ok(Result.success(null, "收藏夹删除成功，文章已转移"));
     }
 

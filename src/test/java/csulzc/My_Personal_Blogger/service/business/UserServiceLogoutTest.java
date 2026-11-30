@@ -7,9 +7,9 @@ import csulzc.My_Personal_Blogger.domain.entity.User;
 import csulzc.My_Personal_Blogger.repository.ArticleRepository;
 import csulzc.My_Personal_Blogger.repository.CommentRepository;
 import csulzc.My_Personal_Blogger.repository.UserRepository;
+import csulzc.My_Personal_Blogger.security.AuthorizationGuard;
 import csulzc.My_Personal_Blogger.security.JwtTokenProvider;
 import csulzc.My_Personal_Blogger.security.PasswordValidator;
-import csulzc.My_Personal_Blogger.security.SecurityContextUtil;
 import csulzc.My_Personal_Blogger.service.infrastructure.LightweightMailService;
 import csulzc.My_Personal_Blogger.service.infrastructure.JwtBlacklistService;
 import csulzc.My_Personal_Blogger.service.infrastructure.LoginAttemptService;
@@ -48,7 +48,7 @@ class UserServiceLogoutTest {
     @Mock
     private JwtTokenProvider jwtTokenProvider;
     @Mock
-    private SecurityContextUtil securityContextUtil;
+    private AuthorizationGuard authorizationGuard;
     @Mock
     private PasswordValidator passwordValidator;
     @Mock

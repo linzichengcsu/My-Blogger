@@ -4,7 +4,7 @@
  * 职责：
  *  - 创建 axios 实例（baseURL 默认 '/api'，由 Vite 代理转发）
  *  - 请求前注入 `Authorization: Bearer <token>`
- *  - 响应后解包后端 `Result<T>` / `ApiResponse<T>`，仅返回业务 data
+ *  - 响应后解包后端 `Result<T>`，仅返回业务 data
  *  - 401 时用 refreshToken 静默刷新并重放原请求；刷新失败触发登出回调
  *  - 统一抛出 ApiError，包含业务 code 与后端 message
  *
@@ -12,7 +12,7 @@
  */
 import axios from 'axios'
 import type { AxiosInstance, AxiosRequestConfig, InternalAxiosRequestConfig } from 'axios'
-import type { ApiResponse, Result } from '../types/common'
+import type { Result } from '../types/common'
 import type { LoginResponseDTO } from '../types/user'
 
 /** token 的 localStorage 存储键 */
@@ -68,7 +68,7 @@ export function clearAuthTokens(): void {
 export interface ApiErrorOptions {
   /** HTTP 状态码 */
   status?: number
-  /** 后端业务码（Result.code 或 ApiResponse.errorCode） */
+  /** 后端业务码（Result.code） */
   code?: number | string
   /** 后端返回的业务数据（失败时通常为 null） */
   data?: unknown
@@ -105,7 +105,7 @@ function normalizeError(error: unknown): unknown {
       (status === 401 ? '登录已过期，请重新登录' : status ? `请求失败（HTTP ${status}）` : '网络异常，请稍后重试')
     return new ApiError(String(message), {
       status,
-      code: (responseData?.code as number | string | undefined) ?? (responseData?.errorCode as string | undefined),
+      code: responseData?.code as number | string | undefined,
       data: responseData?.data,
       cause: error,
     })
@@ -124,21 +124,11 @@ function isResultBody(body: unknown): body is Result<unknown> {
   return 'code' in b && 'data' in b && 'message' in b
 }
 
-/** 判断是否为后端 `ApiResponse<T>` 包装（含 success 布尔字段） */
-function isApiResponseBody(body: unknown): body is ApiResponse<unknown> {
-  if (body === null || typeof body !== 'object') return false
-  return typeof (body as Record<string, unknown>).success === 'boolean'
-}
-
 /** 解包响应体：成功返回业务 data，失败抛出 ApiError */
 function unwrapBody<T>(body: unknown, status: number): T {
   if (isResultBody(body)) {
     if (body.code === 200) return (body.data ?? undefined) as T
     throw new ApiError(body.message ?? '请求失败', { status, code: body.code, data: body.data })
-  }
-  if (isApiResponseBody(body)) {
-    if (body.success) return (body.data ?? undefined) as T
-    throw new ApiError(body.message || '请求失败', { status, code: body.errorCode, data: body.data })
   }
   // 非标准包装（如二进制、裸字符串），原样返回
   return body as T

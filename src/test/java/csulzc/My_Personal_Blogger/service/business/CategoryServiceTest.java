@@ -3,13 +3,12 @@ package csulzc.My_Personal_Blogger.service.business;
 import csulzc.My_Personal_Blogger.api.dto.category.*;
 import csulzc.My_Personal_Blogger.domain.entity.*;
 import csulzc.My_Personal_Blogger.repository.*;
-import csulzc.My_Personal_Blogger.security.SecurityContextUtil;
+import csulzc.My_Personal_Blogger.security.AuthorizationGuard;
+import csulzc.My_Personal_Blogger.security.CurrentUser;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.context.annotation.Import;
 
@@ -21,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @DataJpaTest
 @ActiveProfiles("test")
-@Import({CategoryService.class, SecurityContextUtil.class})
+@Import({CategoryService.class, AuthorizationGuard.class})
 @DisplayName("CategoryService 测试")
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 public class CategoryServiceTest {
@@ -47,6 +46,7 @@ public class CategoryServiceTest {
     private Category springCategory;
     private Long techCategoryId;
     private Long javaCategoryId;
+    private CurrentUser currentUser;
 
     @BeforeEach
     void setUp() {
@@ -64,6 +64,7 @@ public class CategoryServiceTest {
         techCategory = Category.builder()
                 .name("技术")
                 .description("技术相关分类")
+                .owner(testUser)
                 .build();
         entityManager.persist(techCategory);
         techCategoryId = techCategory.getId();
@@ -71,6 +72,7 @@ public class CategoryServiceTest {
         javaCategory = Category.builder()
                 .name("Java")
                 .description("Java 编程语言")
+                .owner(testUser)
                 .build();
         entityManager.persist(javaCategory);
         javaCategoryId = javaCategory.getId();
@@ -78,6 +80,7 @@ public class CategoryServiceTest {
         springCategory = Category.builder()
                 .name("Spring")
                 .description("Spring 框架")
+                .owner(testUser)
                 .build();
         entityManager.persist(springCategory);
 
@@ -95,22 +98,21 @@ public class CategoryServiceTest {
         entityManager.flush();
         entityManager.clear();
 
-        // 收藏夹创建需记录创建者，设置当前登录用户为测试用户
-        SecurityContextHolder.getContext().setAuthentication(
-                new UsernamePasswordAuthenticationToken(testUser.getId(), null, List.of()));
+        // 收藏夹创建需记录创建者，这里构造测试用户身份
+        currentUser = new CurrentUser(testUser.getId(), testUser.getUsername(),
+                User.UserRole.USER, User.UserStatus.ACTIVE);
     }
 
     @AfterEach
     void tearDown() {
         entityManager.clear();
-        SecurityContextHolder.clearContext();
     }
 
     @Test
     @Order(1)
     @DisplayName("测试创建分类 - 成功")
     void testCreateCategory_Success() {
-        CategoryDTO result = categoryService.createCategory(categoryRequest);
+        CategoryDTO result = categoryService.createCategory(currentUser, categoryRequest);
 
         assertNotNull(result);
         assertEquals("Python", result.getName());
@@ -128,7 +130,7 @@ public class CategoryServiceTest {
                 .build();
 
         assertThrows(IllegalArgumentException.class, () -> {
-            categoryService.createCategory(duplicateRequest);
+            categoryService.createCategory(currentUser, duplicateRequest);
         });
     }
 
@@ -138,7 +140,7 @@ public class CategoryServiceTest {
     void testUpdateCategory_Success() {
         Long categoryId = javaCategoryId;
 
-        CategoryDTO result = categoryService.updateCategory(categoryId, updateRequest);
+        CategoryDTO result = categoryService.updateCategory(categoryId, currentUser, updateRequest);
 
         assertNotNull(result);
         assertEquals("Java 编程", result.getName());
@@ -152,7 +154,7 @@ public class CategoryServiceTest {
         Long nonExistentId = 999L;
 
         assertThrows(jakarta.persistence.EntityNotFoundException.class, () -> {
-            categoryService.updateCategory(nonExistentId, updateRequest);
+            categoryService.updateCategory(nonExistentId, currentUser, updateRequest);
         });
     }
 
@@ -167,7 +169,7 @@ public class CategoryServiceTest {
                 .build();
 
         assertThrows(IllegalArgumentException.class, () -> {
-            categoryService.updateCategory(categoryId, conflictRequest);
+            categoryService.updateCategory(categoryId, currentUser, conflictRequest);
         });
     }
 
@@ -277,12 +279,13 @@ public class CategoryServiceTest {
         Category tempCategory = Category.builder()
                 .name("临时分类")
                 .description("待删除")
+                .owner(testUser)
                 .build();
         entityManager.persist(tempCategory);
         entityManager.flush();
         Long categoryId = tempCategory.getId();
 
-        categoryService.deleteCategory(categoryId);
+        categoryService.deleteCategory(categoryId, currentUser);
 
         Optional<Category> deleted = categoryRepository.findById(categoryId);
         assertThat(deleted).isEmpty();
@@ -295,7 +298,7 @@ public class CategoryServiceTest {
         Long nonExistentId = 999L;
 
         assertThrows(jakarta.persistence.EntityNotFoundException.class, () -> {
-            categoryService.deleteCategory(nonExistentId);
+            categoryService.deleteCategory(nonExistentId, currentUser);
         });
     }
 
@@ -306,6 +309,7 @@ public class CategoryServiceTest {
         Category categoryWithArticle = Category.builder()
                 .name("有文章的分类")
                 .description("描述")
+                .owner(testUser)
                 .build();
         entityManager.persist(categoryWithArticle);
 
@@ -322,7 +326,7 @@ public class CategoryServiceTest {
         Long categoryId = categoryWithArticle.getId();
 
         assertThrows(IllegalStateException.class, () -> {
-            categoryService.deleteCategory(categoryId);
+            categoryService.deleteCategory(categoryId, currentUser);
         });
     }
 
@@ -333,6 +337,7 @@ public class CategoryServiceTest {
         Category sourceCategory = Category.builder()
                 .name("源分类")
                 .description("将被删除")
+                .owner(testUser)
                 .build();
         entityManager.persist(sourceCategory);
 
@@ -356,7 +361,7 @@ public class CategoryServiceTest {
         Long sourceId = sourceCategory.getId();
         Long targetId = targetCategory.getId();
 
-        categoryService.deleteCategoryAndTransferArticles(sourceId, targetId);
+        categoryService.deleteCategoryAndTransferArticles(sourceId, targetId, currentUser);
 
         assertThat(categoryRepository.findById(sourceId)).isEmpty();
 
@@ -371,6 +376,7 @@ public class CategoryServiceTest {
         Category sourceCategory = Category.builder()
                 .name("源分类")
                 .description("将被删除")
+                .owner(testUser)
                 .build();
         entityManager.persist(sourceCategory);
 
@@ -386,7 +392,7 @@ public class CategoryServiceTest {
         Long sourceId = sourceCategory.getId();
         Long articleId = article.getId();
 
-        categoryService.deleteCategoryAndTransferArticles(sourceId, null);
+        categoryService.deleteCategoryAndTransferArticles(sourceId, null, currentUser);
 
         assertThat(categoryRepository.findById(sourceId)).isEmpty();
 

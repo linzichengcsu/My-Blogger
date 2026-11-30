@@ -7,6 +7,7 @@ import csulzc.My_Personal_Blogger.api.dto.common.PageResponseDTO;
 import csulzc.My_Personal_Blogger.api.dto.common.BatchIdRequest;
 import csulzc.My_Personal_Blogger.api.dto.comment.CommentBatchApprovalRequest;
 import csulzc.My_Personal_Blogger.api.response.Result;
+import csulzc.My_Personal_Blogger.security.CurrentUserResolver;
 import csulzc.My_Personal_Blogger.service.business.CommentService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -23,6 +24,7 @@ import org.springframework.web.bind.annotation.*;
 public class CommentController {
 
     private final CommentService commentService;
+    private final CurrentUserResolver currentUserResolver;
 
     @PostMapping("/article/{articleId}")
     @Operation(summary = "创建评论", description = "需要登录，自动使用当前用户作为评论者")
@@ -33,7 +35,8 @@ public class CommentController {
         if (articleId == null || articleId <= 0) {
             throw new IllegalArgumentException("文章ID无效");
         }
-        CommentDTO comment = commentService.createComment(articleId, request);
+        CommentDTO comment = commentService.createComment(
+                articleId, request, currentUserResolver.requireCurrentUser());
         return ResponseEntity.ok(Result.success(comment, "评论发表成功"));
     }
 
@@ -115,7 +118,7 @@ public class CommentController {
         if (commentId == null || commentId <= 0) {
             throw new IllegalArgumentException("评论ID无效");
         }
-        commentService.deleteComment(commentId);
+        commentService.deleteComment(commentId, currentUserResolver.requireCurrentUser());
         return ResponseEntity.ok(Result.success(null, "评论删除成功"));
     }
 

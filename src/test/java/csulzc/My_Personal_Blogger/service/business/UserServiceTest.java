@@ -6,9 +6,10 @@ import csulzc.My_Personal_Blogger.api.dto.user.*;
 import csulzc.My_Personal_Blogger.domain.entity.*;
 import csulzc.My_Personal_Blogger.repository.*;
 import csulzc.My_Personal_Blogger.config.SecurityConfig;
+import csulzc.My_Personal_Blogger.security.AuthorizationGuard;
+import csulzc.My_Personal_Blogger.security.CurrentUser;
 import csulzc.My_Personal_Blogger.security.JwtTokenProvider;
 import csulzc.My_Personal_Blogger.security.PasswordValidator;
-import csulzc.My_Personal_Blogger.security.SecurityContextUtil;
 import csulzc.My_Personal_Blogger.service.infrastructure.LightweightMailService;
 import csulzc.My_Personal_Blogger.service.infrastructure.JwtBlacklistService;
 import csulzc.My_Personal_Blogger.service.infrastructure.LoginAttemptService;
@@ -19,8 +20,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 
@@ -33,7 +32,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @DataJpaTest
 @ActiveProfiles("test")
-@Import({UserService.class, SecurityConfig.class, JwtTokenProvider.class, JwtProperties.class, PasswordValidator.class, SecurityContextUtil.class, JwtBlacklistService.class, LoginAttemptService.class, PasswordResetCodeService.class, LightweightMailService.class})
+@Import({UserService.class, SecurityConfig.class, JwtTokenProvider.class, JwtProperties.class, PasswordValidator.class, AuthorizationGuard.class, JwtBlacklistService.class, LoginAttemptService.class, PasswordResetCodeService.class, LightweightMailService.class})
 @DisplayName("UserService 测试")
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 public class UserServiceTest {
@@ -62,8 +61,8 @@ public class UserServiceTest {
     @Autowired
     private PasswordValidator passwordValidator;
 
-    @Autowired
-    private SecurityContextUtil securityContextUtil;
+    private CurrentUser currentUser;
+    private CurrentUser adminUser;
 
     private UserRegisterRequest registerRequest;
     private UserLoginRequest loginRequest;
@@ -112,32 +111,13 @@ public class UserServiceTest {
         entityManager.flush();
         entityManager.clear();
 
-        setupSecurityContext();
+        currentUser = new CurrentUser(testUserId, "testuser", User.UserRole.USER, User.UserStatus.ACTIVE);
+        adminUser = new CurrentUser(testUserId, "testuser", User.UserRole.ADMIN, User.UserStatus.ACTIVE);
     }
 
     @AfterEach
     void tearDown() {
         entityManager.clear();
-        SecurityContextHolder.clearContext();
-    }
-
-    private void setupSecurityContext() {
-        UsernamePasswordAuthenticationToken authentication =
-                new UsernamePasswordAuthenticationToken(testUserId, null, List.of());
-        SecurityContextHolder.getContext().setAuthentication(authentication);
-    }
-
-    private void setupAdminSecurityContext() {
-        var authorities = List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMIN"));
-        UsernamePasswordAuthenticationToken authentication =
-                new UsernamePasswordAuthenticationToken(testUserId, null, authorities);
-        SecurityContextHolder.getContext().setAuthentication(authentication);
-    }
-
-    private void setCurrentUser(Long userId) {
-        UsernamePasswordAuthenticationToken authentication =
-                new UsernamePasswordAuthenticationToken(userId, null, List.of());
-        SecurityContextHolder.getContext().setAuthentication(authentication);
     }
 
     @Test
@@ -327,7 +307,7 @@ public class UserServiceTest {
         Long userId = testUserId;
 
         // When - 获取用户详情
-        UserDetailDTO result = userService.getUserDetail(userId);
+        UserDetailDTO result = userService.getUserDetail(userId, currentUser);
 
         // Then - 验证结果
         assertNotNull(result);
@@ -345,7 +325,7 @@ public class UserServiceTest {
 
         // When & Then - 应该抛出异常
         assertThrows(jakarta.persistence.EntityNotFoundException.class, () -> {
-            userService.getUserDetail(nonExistentId);
+            userService.getUserDetail(nonExistentId, currentUser);
         });
     }
 
@@ -419,7 +399,7 @@ public class UserServiceTest {
         Long userId = testUserId;
 
         // When - 执行更新操作
-        UserDetailDTO result = userService.updateUser(userId, updateRequest);
+        UserDetailDTO result = userService.updateUser(userId, updateRequest, currentUser);
 
         // Then - 验证结果
         assertNotNull(result);
@@ -437,7 +417,7 @@ public class UserServiceTest {
 
         // When & Then - 应该抛出异常
         assertThrows(jakarta.persistence.EntityNotFoundException.class, () -> {
-            userService.updateUser(nonExistentId, updateRequest);
+            userService.updateUser(nonExistentId, updateRequest, currentUser);
         });
     }
 
@@ -452,7 +432,7 @@ public class UserServiceTest {
         Long userId = testUserId;
 
         // When
-        UserDetailDTO result = userService.updateUser(userId, partialUpdate);
+        UserDetailDTO result = userService.updateUser(userId, partialUpdate, currentUser);
 
         // Then - 验证只有显示名称被更新
         assertEquals("仅更新名称", result.getDisplayName());
@@ -467,7 +447,7 @@ public class UserServiceTest {
         String oldPassword = VALID_PASSWORD;
         String newPassword = ANOTHER_VALID_PASSWORD;
 
-        userService.changePassword(userId, oldPassword, newPassword);
+        userService.changePassword(userId, oldPassword, newPassword, currentUser);
 
         UserLoginRequest newLoginRequest = UserLoginRequest.builder()
                 .username("testuser")
@@ -486,7 +466,7 @@ public class UserServiceTest {
         String newPassword = ANOTHER_VALID_PASSWORD;
 
         assertThrows(IllegalArgumentException.class, () -> {
-            userService.changePassword(userId, wrongOldPassword, newPassword);
+            userService.changePassword(userId, wrongOldPassword, newPassword, currentUser);
         });
     }
 
@@ -499,7 +479,7 @@ public class UserServiceTest {
         String weakNewPassword = "weak";
 
         assertThrows(IllegalArgumentException.class, () -> {
-            userService.changePassword(userId, oldPassword, weakNewPassword);
+            userService.changePassword(userId, oldPassword, weakNewPassword, currentUser);
         });
     }
 
@@ -511,7 +491,7 @@ public class UserServiceTest {
         String samePassword = VALID_PASSWORD;
 
         assertThrows(IllegalArgumentException.class, () -> {
-            userService.changePassword(userId, samePassword, samePassword);
+            userService.changePassword(userId, samePassword, samePassword, currentUser);
         });
     }
 
@@ -634,7 +614,7 @@ public class UserServiceTest {
     @Order(29)
     @DisplayName("测试启用用户")
     void testActivateUser() {
-        setupAdminSecurityContext();
+        currentUser = adminUser;
         // Given - 创建一个禁用的用户
         User inactiveUser = User.builder()
                 .username("inactiveuser")
@@ -647,7 +627,7 @@ public class UserServiceTest {
         Long userId = inactiveUser.getId();
 
         // When - 启用用户
-        userService.activateUser(userId);
+        userService.activateUser(userId, currentUser);
 
         // Then - 验证用户状态已变更
         User updatedUser = entityManager.find(User.class, userId);
@@ -658,12 +638,12 @@ public class UserServiceTest {
     @Order(30)
     @DisplayName("测试禁用用户")
     void testDeactivateUser() {
-        setupAdminSecurityContext();
+        currentUser = adminUser;
         // Given
         Long userId = testUserId;
 
         // When - 禁用用户
-        userService.deactivateUser(userId);
+        userService.deactivateUser(userId, currentUser);
 
         // Then - 验证用户状态已变更
         User updatedUser = entityManager.find(User.class, userId);
@@ -674,12 +654,12 @@ public class UserServiceTest {
     @Order(31)
     @DisplayName("测试锁定用户")
     void testLockUser() {
-        setupAdminSecurityContext();
+        currentUser = adminUser;
         // Given
         Long userId = testUserId;
 
         // When - 锁定用户
-        userService.lockUser(userId);
+        userService.lockUser(userId, currentUser);
 
         // Then - 验证用户状态已变更
         User updatedUser = entityManager.find(User.class, userId);
@@ -690,7 +670,7 @@ public class UserServiceTest {
     @Order(32)
     @DisplayName("测试解锁用户")
     void testUnlockUser() {
-        setupAdminSecurityContext();
+        currentUser = adminUser;
         // Given - 创建一个锁定的用户
         User lockedUser = User.builder()
                 .username("lockeduser")
@@ -703,7 +683,7 @@ public class UserServiceTest {
         Long userId = lockedUser.getId();
 
         // When - 解锁用户
-        userService.unlockUser(userId);
+        userService.unlockUser(userId, currentUser);
 
         // Then - 验证用户状态已变更
         User updatedUser = entityManager.find(User.class, userId);
@@ -714,12 +694,12 @@ public class UserServiceTest {
     @Order(33)
     @DisplayName("测试删除用户 - 软删除")
     void testDeleteUser_SoftDelete() {
-        setupAdminSecurityContext();
+        currentUser = adminUser;
         // Given
         Long userId = testUserId;
 
         // When - 软删除用户
-        userService.deleteUser(userId, true);
+        userService.deleteUser(userId, true, currentUser);
 
         // Then - 验证用户被禁用但未被删除
         User updatedUser = entityManager.find(User.class, userId);
@@ -949,13 +929,13 @@ public class UserServiceTest {
     @Order(44)
     @DisplayName("测试删除用户 - 用户不存在")
     void testDeleteUser_NotFound() {
-        setupAdminSecurityContext();
+        currentUser = adminUser;
         // Given
         Long nonExistentId = 999L;
 
         // When & Then - 应该抛出异常
         assertThrows(jakarta.persistence.EntityNotFoundException.class, () -> {
-            userService.deleteUser(nonExistentId, false);
+            userService.deleteUser(nonExistentId, false, currentUser);
         });
     }
 
@@ -1003,11 +983,11 @@ public class UserServiceTest {
     @DisplayName("测试根据 ID 获取用户详情 - 无权限（非本人）")
     void testGetUserDetail_NoPermission() {
         // Given - 当前登录用户不是目标用户
-        setCurrentUser(999L);
+        currentUser = new CurrentUser(999L, "other", User.UserRole.USER, User.UserStatus.ACTIVE);
 
         // When & Then - 应该抛出安全异常
         assertThrows(SecurityException.class, () -> {
-            userService.getUserDetail(testUserId);
+            userService.getUserDetail(testUserId, currentUser);
         });
     }
 
@@ -1016,11 +996,11 @@ public class UserServiceTest {
     @DisplayName("测试更新用户信息 - 无权限（非本人）")
     void testUpdateUser_NoPermission() {
         // Given - 当前登录用户不是目标用户
-        setCurrentUser(999L);
+        currentUser = new CurrentUser(999L, "other", User.UserRole.USER, User.UserStatus.ACTIVE);
 
         // When & Then - 应该抛出安全异常
         assertThrows(SecurityException.class, () -> {
-            userService.updateUser(testUserId, updateRequest);
+            userService.updateUser(testUserId, updateRequest, currentUser);
         });
     }
 
@@ -1028,12 +1008,9 @@ public class UserServiceTest {
     @Order(49)
     @DisplayName("测试根据 ID 获取用户详情 - 未登录")
     void testGetUserDetail_NotLoggedIn() {
-        // Given - 清空安全上下文模拟未登录
-        SecurityContextHolder.clearContext();
-
-        // When & Then - 应该抛出安全异常
+        // When & Then - 未登录（currentUser 为 null）应该抛出安全异常
         assertThrows(SecurityException.class, () -> {
-            userService.getUserDetail(testUserId);
+            userService.getUserDetail(testUserId, null);
         });
     }
 
@@ -1052,10 +1029,10 @@ public class UserServiceTest {
                 .build();
         entityManager.persist(otherUser);
         entityManager.flush();
-        setupAdminSecurityContext();
+        currentUser = adminUser;
 
         // When
-        UserDetailDTO result = userService.getUserDetail(otherUser.getId());
+        UserDetailDTO result = userService.getUserDetail(otherUser.getId(), currentUser);
 
         // Then
         assertNotNull(result);
@@ -1077,10 +1054,10 @@ public class UserServiceTest {
                 .build();
         entityManager.persist(otherUser);
         entityManager.flush();
-        setupAdminSecurityContext();
+        currentUser = adminUser;
 
         // When
-        UserDetailDTO result = userService.updateUser(otherUser.getId(), updateRequest);
+        UserDetailDTO result = userService.updateUser(otherUser.getId(), updateRequest, currentUser);
 
         // Then
         assertNotNull(result);

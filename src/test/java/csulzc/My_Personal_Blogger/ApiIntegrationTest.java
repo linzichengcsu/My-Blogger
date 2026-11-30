@@ -251,7 +251,7 @@ class ApiIntegrationTest {
         ResponseEntity<String> resp = get("/api/admin/dashboard/stats", adminToken);
         assertThat(resp.getStatusCode().value()).isEqualTo(200);
         JsonNode tree = json(resp.getBody());
-        assertThat(tree.path("success").asBoolean()).isTrue();
+        assertThat(tree.path("code").asInt()).isEqualTo(200);
         assertThat(tree.path("data").isMissingNode()).isFalse();
     }
 

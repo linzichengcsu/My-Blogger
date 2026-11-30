@@ -103,9 +103,9 @@ public interface ArticleRepository extends BaseRepository<Article, Long> {
 
     // 分页查询指定作者的文章并按状态过滤（个人中心查看全部 / 公开主页只显示已发布）
     @EntityGraph(attributePaths = "author")
-    @Query(value = "SELECT a FROM Article a WHERE a.author = :author AND (:status IS NULL OR a.status = :status)",
-            countQuery = "SELECT COUNT(a) FROM Article a WHERE a.author = :author AND (:status IS NULL OR a.status = :status)")
-    Page<Article> findByAuthorAndStatus(@Param("author") User author,
+    @Query(value = "SELECT a FROM Article a WHERE a.author.id = :authorId AND (:status IS NULL OR a.status = :status)",
+            countQuery = "SELECT COUNT(a) FROM Article a WHERE a.author.id = :authorId AND (:status IS NULL OR a.status = :status)")
+    Page<Article> findByAuthorAndStatus(@Param("authorId") Long authorId,
                                         @Param("status") Article.ArticleStatus status,
                                         Pageable pageable);
 

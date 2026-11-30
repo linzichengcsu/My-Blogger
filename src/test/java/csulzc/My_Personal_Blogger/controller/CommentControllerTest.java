@@ -12,7 +12,8 @@ import csulzc.My_Personal_Blogger.config.JwtProperties;
 import csulzc.My_Personal_Blogger.repository.UserRepository;
 import csulzc.My_Personal_Blogger.security.JwtTokenProvider;
 import csulzc.My_Personal_Blogger.service.infrastructure.JwtBlacklistService;
-import csulzc.My_Personal_Blogger.security.SecurityContextUtil;
+import csulzc.My_Personal_Blogger.security.CurrentUser;
+import csulzc.My_Personal_Blogger.security.CurrentUserResolver;
 import csulzc.My_Personal_Blogger.service.business.CommentService;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,7 +45,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 @DisplayName("CommentController 测试")
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
-@Import({CommentControllerTest.TestSecurityConfig.class, SecurityContextUtil.class, JwtTokenProvider.class, JwtBlacklistService.class})
+@Import({CommentControllerTest.TestSecurityConfig.class, JwtTokenProvider.class, JwtBlacklistService.class})
 @EnableConfigurationProperties(JwtProperties.class)
 class CommentControllerTest {
 
@@ -72,6 +73,13 @@ class CommentControllerTest {
     @MockitoBean
     private CommentService commentService;
 
+    @MockitoBean
+    private CurrentUserResolver currentUserResolver;
+
+    private final CurrentUser currentUser =
+            new CurrentUser(1L, "testuser", csulzc.My_Personal_Blogger.domain.entity.User.UserRole.USER,
+                    csulzc.My_Personal_Blogger.domain.entity.User.UserStatus.ACTIVE);
+
     @Autowired
     private JwtTokenProvider jwtTokenProvider;
 
@@ -85,6 +93,8 @@ class CommentControllerTest {
 
     @BeforeEach
     void setUp() {
+        given(currentUserResolver.requireCurrentUser()).willReturn(currentUser);
+
         userProfileDTO = UserProfileDTO.builder()
                 .id(1L)
                 .username("testuser")
@@ -124,7 +134,7 @@ class CommentControllerTest {
     @Order(1)
     @DisplayName("测试创建评论 - 成功")
     void testCreateComment_Success() throws Exception {
-        given(commentService.createComment(eq(1L), any(CommentCreateRequest.class)))
+        given(commentService.createComment(eq(1L), any(CommentCreateRequest.class), any(CurrentUser.class)))
                 .willReturn(commentDTO);
 
         mockMvc.perform(post("/api/comments/article/{articleId}", 1L)
@@ -136,7 +146,7 @@ class CommentControllerTest {
                 .andExpect(jsonPath("$.message").value("评论发表成功"))
                 .andExpect(jsonPath("$.data.content").value("这是一条测试评论"));
 
-        then(commentService).should().createComment(eq(1L), any(CommentCreateRequest.class));
+        then(commentService).should().createComment(eq(1L), any(CommentCreateRequest.class), any(CurrentUser.class));
     }
 
     @Test
@@ -315,7 +325,7 @@ class CommentControllerTest {
     void testDeleteComment_Success() throws Exception {
         Long commentId = 1L;
         Long userId = 1L;
-        doNothing().when(commentService).deleteComment(eq(commentId));
+        doNothing().when(commentService).deleteComment(eq(commentId), any(CurrentUser.class));
 
         mockMvc.perform(delete("/api/comments/{commentId}", commentId)
                         .param("userId", String.valueOf(userId)))
@@ -323,7 +333,7 @@ class CommentControllerTest {
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.message").value("评论删除成功"));
 
-        then(commentService).should().deleteComment(eq(commentId));
+        then(commentService).should().deleteComment(eq(commentId), any(CurrentUser.class));
     }
 
     @Test
