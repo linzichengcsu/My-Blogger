@@ -1,7 +1,7 @@
 /**
  * 文章管理：服务端分页表格 + 关键词搜索 + 批量发布/归档/删除。
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import {
   Button,
   Card,
@@ -32,42 +32,45 @@ import {
   publishArticle,
 } from '@/api'
 import { ApiError } from '@/api/request'
-import type { ArticleListItemDTO, PageResponse } from '@/types'
+import type { ArticleListItemDTO } from '@/types'
 import { ROUTES } from '@/constants/routes'
+import { useAsyncAction } from '@/hooks/useAsyncAction'
+import { usePagedRequest } from '@/hooks/usePagedRequest'
 import { displayName, formatDate } from '@/utils'
 
 const { Title } = Typography
 
 export default function ArticleManagePage() {
   const navigate = useNavigate()
-  const [data, setData] = useState<PageResponse<ArticleListItemDTO> | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [page, setPage] = useState(0)
   const [keyword, setKeyword] = useState('')
   const [selectedIds, setSelectedIds] = useState<number[]>([])
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    try {
-      const query = { page, size: 10, sortBy: 'createdAt', sortDirection: 'desc' as const, keyword: keyword || undefined }
-      setData(await getManageArticles(query))
-    } finally {
-      setLoading(false)
-    }
-  }, [page, keyword])
+  const { data, loading, page, setPage, reload } = usePagedRequest<ArticleListItemDTO>(
+    (current, size) =>
+      getManageArticles({
+        page: current,
+        size,
+        sortBy: 'createdAt',
+        sortDirection: 'desc',
+        keyword: keyword || undefined,
+      }),
+    { pageSize: 10, deps: [keyword] },
+  )
 
-  useEffect(() => { void load() }, [load])
+  const { run } = useAsyncAction((err) =>
+    message.error(err instanceof ApiError ? err.message : '操作失败'),
+  )
 
   /** 单条/批量动作后统一刷新 */
   const act = async (fn: () => Promise<unknown>, success: string) => {
-    try {
+    const ok = await run(async () => {
       await fn()
-      message.success(success)
-      setSelectedIds([])
-      void load()
-    } catch (err) {
-      message.error(err instanceof ApiError ? err.message : '操作失败')
-    }
+      return true
+    })
+    if (!ok) return
+    message.success(success)
+    setSelectedIds([])
+    reload()
   }
 
   const columns: TableProps<ArticleListItemDTO>['columns'] = [

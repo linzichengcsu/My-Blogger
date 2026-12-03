@@ -31,10 +31,13 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 /**
- * UserService 登出与令牌续期失效测试（纯 Mockito）。
+ * 登出与令牌续期失效测试（纯 Mockito）。
+ *
+ * <p>认证逻辑已拆至 {@link AuthService}，故直接对 AuthService 注入 mock 进行验证；
+ * UserService 的同名方法仅作委托。</p>
  */
 @ExtendWith(MockitoExtension.class)
-@DisplayName("UserService 登出/续期失效测试")
+@DisplayName("AuthService 登出/续期失效测试")
 class UserServiceLogoutTest {
 
     @Mock
@@ -61,7 +64,7 @@ class UserServiceLogoutTest {
     private LightweightMailService lightweightMailService;
 
     @InjectMocks
-    private UserService userService;
+    private AuthService authService;
 
     @Test
     @DisplayName("登出：access 与 refresh token 均以正 TTL 拉黑")
@@ -74,7 +77,7 @@ class UserServiceLogoutTest {
         when(jwtTokenProvider.getExpirationFromToken("access-token")).thenReturn(future);
         when(jwtTokenProvider.getExpirationFromToken("refresh-token")).thenReturn(future);
 
-        userService.logout("access-token", "refresh-token");
+        authService.logout("access-token", "refresh-token");
 
         verify(jwtBlacklistService).blacklistToken(eq("jti-access"), longThat(ttl -> ttl > 0));
         verify(jwtBlacklistService).blacklistToken(eq("jti-refresh"), longThat(ttl -> ttl > 0));
@@ -85,7 +88,7 @@ class UserServiceLogoutTest {
     void logout_skipsInvalidTokens() {
         when(jwtTokenProvider.validateToken("bad-token")).thenReturn(false);
 
-        userService.logout(null, "bad-token");
+        authService.logout(null, "bad-token");
 
         verify(jwtBlacklistService, never()).blacklistToken(any(), anyLong());
     }
@@ -98,7 +101,7 @@ class UserServiceLogoutTest {
         when(jwtTokenProvider.getJtiFromToken("refresh-token")).thenReturn("jti-refresh");
         when(jwtBlacklistService.isBlacklisted("jti-refresh")).thenReturn(true);
 
-        assertThatThrownBy(() -> userService.refreshToken("refresh-token"))
+        assertThatThrownBy(() -> authService.refreshToken("refresh-token"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("已失效");
 
@@ -116,7 +119,7 @@ class UserServiceLogoutTest {
         when(jwtTokenProvider.getIssuedAtFromToken("refresh-token")).thenReturn(issuedAt);
         when(jwtBlacklistService.isIssuedBeforeBan(1L, issuedAt)).thenReturn(true);
 
-        assertThatThrownBy(() -> userService.refreshToken("refresh-token"))
+        assertThatThrownBy(() -> authService.refreshToken("refresh-token"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("已失效");
 
@@ -129,7 +132,7 @@ class UserServiceLogoutTest {
         when(jwtTokenProvider.validateToken("rm-token")).thenReturn(true);
         when(jwtTokenProvider.isRememberMeToken("rm-token")).thenReturn(true);
 
-        userService.logout("rm-token", null);
+        authService.logout("rm-token", null);
 
         verify(jwtBlacklistService, never()).blacklistToken(any(), anyLong());
     }
@@ -157,7 +160,7 @@ class UserServiceLogoutTest {
 
         UserLoginRequest request = UserLoginRequest.builder()
                 .username("testuser").password("password").rememberMe(true).build();
-        LoginResponseDTO response = userService.loginWithToken(request, null);
+        LoginResponseDTO response = authService.loginWithToken(request, null);
 
         assertThat(response.getAccessToken()).isEqualTo("access-token");
         assertThat(response.getExpiresIn()).isEqualTo(props.getRememberMeExpiration());
@@ -186,7 +189,7 @@ class UserServiceLogoutTest {
 
         UserLoginRequest request = UserLoginRequest.builder()
                 .username("testuser").password("password").build();
-        LoginResponseDTO response = userService.loginWithToken(request, null);
+        LoginResponseDTO response = authService.loginWithToken(request, null);
 
         assertThat(response.getExpiresIn()).isEqualTo(props.getExpiration());
     }

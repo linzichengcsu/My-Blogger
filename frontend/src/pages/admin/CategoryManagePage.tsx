@@ -1,7 +1,7 @@
 /**
  * 收藏夹管理：分页表格 + 新建/编辑弹窗 + 删除时可选转移文章（所有收藏夹平级）。
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import {
   Button,
   Card,
@@ -24,19 +24,16 @@ import {
   updateCategory,
 } from '@/api'
 import { ApiError } from '@/api/request'
-import type { CategoryDTO, CategoryRequest, PageResponse } from '@/types'
+import type { CategoryDTO, CategoryRequest } from '@/types'
+import { useAsyncAction } from '@/hooks/useAsyncAction'
+import { usePagedRequest } from '@/hooks/usePagedRequest'
 import { formatDate } from '@/utils'
 
 const { Title } = Typography
 
 export default function CategoryManagePage() {
-  const [data, setData] = useState<PageResponse<CategoryDTO> | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [page, setPage] = useState(0)
-
   const [formOpen, setFormOpen] = useState(false)
   const [editingId, setEditingId] = useState<number | null>(null)
-  const [saving, setSaving] = useState(false)
   const [form] = Form.useForm<CategoryRequest>()
 
   /** 删除确认弹窗状态 */
@@ -46,23 +43,26 @@ export default function CategoryManagePage() {
   /** 转移文章目标下拉的平级选项（全量收藏夹） */
   const [transferOptions, setTransferOptions] = useState<{ label: string; value: number }[]>([])
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    try {
+  const { data, loading, page, setPage, reload } = usePagedRequest<CategoryDTO>(
+    async (current, size) => {
       const [pageRes, allRes] = await Promise.all([
-        getAllCategories({ page, size: 10, sortBy: 'createdAt', sortDirection: 'desc' }),
+        getAllCategories({ page: current, size, sortBy: 'createdAt', sortDirection: 'desc' }),
         getAllCategories({ page: 0, size: 1000, sortBy: 'createdAt', sortDirection: 'desc' }),
       ])
-      setData(pageRes)
       setTransferOptions(
         (allRes.content ?? []).map((c) => ({ label: c.name ?? '', value: c.id! })),
       )
-    } finally {
-      setLoading(false)
-    }
-  }, [page])
+      return pageRes
+    },
+    { pageSize: 10 },
+  )
 
-  useEffect(() => { void load() }, [load])
+  const { loading: saving, run: runSave } = useAsyncAction((err) => {
+    if (err instanceof ApiError) message.error(err.message)
+  })
+  const { run: runDelete } = useAsyncAction((err) =>
+    message.error(err instanceof ApiError ? err.message : '删除失败'),
+  )
 
   const openCreate = () => {
     setEditingId(null)
@@ -81,31 +81,28 @@ export default function CategoryManagePage() {
 
   const submit = async () => {
     const values = await form.validateFields()
-    setSaving(true)
-    try {
+    const ok = await runSave(async () => {
       if (editingId) await updateCategory(editingId, values)
       else await createCategory(values)
-      message.success(editingId ? '收藏夹已更新' : '收藏夹已创建')
-      setFormOpen(false)
-      void load()
-    } catch (err) {
-      if (err instanceof ApiError) message.error(err.message)
-    } finally {
-      setSaving(false)
-    }
+      return true
+    })
+    if (!ok) return
+    message.success(editingId ? '收藏夹已更新' : '收藏夹已创建')
+    setFormOpen(false)
+    reload()
   }
 
   const confirmDelete = async () => {
-    try {
+    const ok = await runDelete(async () => {
       if (transferTo) await deleteCategoryAndTransferArticles(deleteTarget!.id!, transferTo)
       else await deleteCategory(deleteTarget!.id!)
-      message.success('收藏夹已删除')
-      setDeleteTarget(null)
-      setTransferTo(undefined)
-      void load()
-    } catch (err) {
-      message.error(err instanceof ApiError ? err.message : '删除失败')
-    }
+      return true
+    })
+    if (!ok) return
+    message.success('收藏夹已删除')
+    setDeleteTarget(null)
+    setTransferTo(undefined)
+    reload()
   }
 
   const columns: TableProps<CategoryDTO>['columns'] = [

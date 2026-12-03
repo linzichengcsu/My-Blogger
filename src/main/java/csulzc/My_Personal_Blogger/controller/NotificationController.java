@@ -9,6 +9,9 @@ import csulzc.My_Personal_Blogger.service.business.NotificationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -30,14 +33,9 @@ public class NotificationController {
     @GetMapping
     @Operation(summary = "获取我的通知列表", description = "按创建时间倒序，需要登录")
     public ResponseEntity<Result<PageResponseDTO<NotificationDTO>>> listNotifications(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        if (page < 0) {
-            throw new IllegalArgumentException("页码不能为负数");
-        }
-        if (size <= 0 || size > 100) {
-            throw new IllegalArgumentException("每页大小必须在1-100之间");
-        }
+            @RequestParam(defaultValue = "0") @Min(value = 0, message = "页码不能为负数") int page,
+            @RequestParam(defaultValue = "20") @Min(value = 1, message = "每页大小必须在1-100之间")
+            @Max(value = 100, message = "每页大小必须在1-100之间") int size) {
         return ResponseEntity.ok(Result.success(notificationService.listNotifications(
                 currentUserResolver.requireCurrentUser(), page, size)));
     }
@@ -51,10 +49,7 @@ public class NotificationController {
 
     @PostMapping("/{id}/read")
     @Operation(summary = "标记单条已读")
-    public ResponseEntity<Result<Void>> markAsRead(@PathVariable Long id) {
-        if (id == null || id <= 0) {
-            throw new IllegalArgumentException("通知ID无效");
-        }
+    public ResponseEntity<Result<Void>> markAsRead(@PathVariable @Positive(message = "通知ID无效") Long id) {
         notificationService.markAsRead(currentUserResolver.requireCurrentUser(), id);
         return ResponseEntity.ok(Result.success(null, "已标记为已读"));
     }
@@ -80,10 +75,7 @@ public class NotificationController {
 
     @DeleteMapping("/{id}")
     @Operation(summary = "删除单条通知")
-    public ResponseEntity<Result<Void>> deleteNotification(@PathVariable Long id) {
-        if (id == null || id <= 0) {
-            throw new IllegalArgumentException("通知ID无效");
-        }
+    public ResponseEntity<Result<Void>> deleteNotification(@PathVariable @Positive(message = "通知ID无效") Long id) {
         notificationService.deleteNotification(currentUserResolver.requireCurrentUser(), id);
         return ResponseEntity.ok(Result.success(null, "删除成功"));
     }

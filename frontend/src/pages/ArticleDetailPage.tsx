@@ -2,7 +2,7 @@
  * 文章详情：正文（Markdown）+ 点赞 + 评论区。
  * 评论接口需要登录，未登录显示引导；评论/回复项作为文件内组件，不再拆分子文件。
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Alert,
   Avatar,
@@ -35,14 +35,16 @@ import {
   deleteComment,
   getArticleById,
   getCommentReplies,
-  getTopLevelComments,
   likeArticle,
   viewArticle,
 } from '@/api'
 import { ApiError } from '@/api/request'
 import { useArticleStore, useAuthStore, useNotificationStore } from '@/stores'
-import type { ArticleDetailDTO, CommentDTO, CommentReplyDTO, PageResponse } from '@/types'
+import type { ArticleDetailDTO, CommentDTO, CommentReplyDTO } from '@/types'
 import { ROUTES } from '@/constants/routes'
+import { useAsyncAction } from '@/hooks/useAsyncAction'
+import { useAsyncData } from '@/hooks/useAsyncData'
+import { useTopLevelComments } from '@/hooks/useComments'
 import { displayName, fileUrl, formatDateTime, fromNow } from '@/utils'
 
 const { Title, Text, Paragraph } = Typography
@@ -86,8 +88,11 @@ function CommentItem({
   const [showEditor, setShowEditor] = useState(false)
   const [extraReplies, setExtraReplies] = useState<CommentReplyDTO[]>([])
   const [replyLoading, setReplyLoading] = useState(false)
-  const [sending, setSending] = useState(false)
   const [text, setText] = useState('')
+  const { loading: sending, run: runReply } = useAsyncAction((err) =>
+    message.error(err instanceof ApiError ? err.message : '回复失败'),
+  )
+  const { run: runDelete } = useAsyncAction()
 
   const owner = comment.commenter?.id === user?.id
   const replies = comment.replies?.length ? comment.replies : []
@@ -104,18 +109,15 @@ function CommentItem({
 
   const sendReply = async () => {
     if (!text.trim()) return
-    setSending(true)
-    try {
+    const ok = await runReply(async () => {
       await createComment(articleId, { content: text.trim(), parentCommentId: comment.id })
-      message.success('回复成功')
-      setText('')
-      setShowEditor(false)
-      reload()
-    } catch (err) {
-      message.error(err instanceof ApiError ? err.message : '回复失败')
-    } finally {
-      setSending(false)
-    }
+      return true
+    })
+    if (!ok) return
+    message.success('回复成功')
+    setText('')
+    setShowEditor(false)
+    reload()
   }
 
   return (
@@ -136,7 +138,17 @@ function CommentItem({
             <CommentOutlined /> 回复
           </a>
           {(canManage || owner || isAdmin) && (
-            <Popconfirm title="确认删除这条评论？" onConfirm={async () => { await deleteComment(comment.id!); message.success('已删除'); reload() }}>
+            <Popconfirm
+              title="确认删除这条评论？"
+              onConfirm={() =>
+                runDelete(async () => {
+                  await deleteComment(comment.id!)
+                  message.success('已删除')
+                  reload()
+                  return true
+                })
+              }
+            >
               <a style={{ color: '#ff4d4f' }}><DeleteOutlined /> 删除</a>
             </Popconfirm>
           )}
@@ -181,34 +193,30 @@ export default function ArticleDetailPage() {
   const patchArticle = useArticleStore((s) => s.patchArticle)
   const refreshNotifications = useNotificationStore((s) => s.refresh)
 
-  const [article, setArticle] = useState<ArticleDetailDTO | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [comments, setComments] = useState<PageResponse<CommentDTO> | null>(null)
-  const [commentPage, setCommentPage] = useState(0)
+  const [articlePatch, setArticlePatch] = useState<Partial<Pick<ArticleDetailDTO, 'isLiked' | 'likeCount'>> | null>(null)
   const [commentText, setCommentText] = useState('')
-  const [sending, setSending] = useState(false)
-  const [liking, setLiking] = useState(false)
 
-  const loadArticle = useCallback(async () => {
-    setLoading(true)
-    try {
-      setArticle(await getArticleById(articleId))
-    } finally {
-      setLoading(false)
-    }
+  const { data: loadedArticle, loading } = useAsyncData(() => getArticleById(articleId), [articleId])
+  const article = loadedArticle ? { ...loadedArticle, ...(articlePatch ?? {}) } : null
+
+  const {
+    data: comments,
+    page: commentPage,
+    setPage: setCommentPage,
+    reload: reloadComments,
+  } = useTopLevelComments(articleId, isLoggedIn)
+
+  const { loading: sending, run: runSendComment } = useAsyncAction((err) =>
+    message.error(err instanceof ApiError ? err.message : '评论失败'),
+  )
+  const { loading: liking, run: runLike } = useAsyncAction((err) =>
+    message.error(err instanceof ApiError ? err.message : '操作失败'),
+  )
+
+  // 切换文章时清空本地点赞补丁
+  useEffect(() => {
+    setArticlePatch(null)
   }, [articleId])
-
-  const loadComments = useCallback(async () => {
-    if (!isLoggedIn) return
-    try {
-      setComments(await getTopLevelComments(articleId, { page: commentPage, size: 10, sortBy: 'createdAt', sortDirection: 'desc' }))
-    } catch {
-      setComments(null)
-    }
-  }, [articleId, commentPage, isLoggedIn])
-
-  useEffect(() => { void loadArticle() }, [loadArticle])
-  useEffect(() => { void loadComments() }, [loadComments])
 
   // 记录浏览（接口要求登录，失败静默）
   useEffect(() => {
@@ -221,40 +229,32 @@ export default function ArticleDetailPage() {
       navigate(ROUTES.login, { state: { from: ROUTES.article(articleId) } })
       return
     }
-    setLiking(true)
-    try {
+    await runLike(async () => {
       await likeArticle(articleId)
-      setArticle((prev) => {
-        if (!prev) return prev
-        const nextLiked = !prev.isLiked
-        const nextCount = (prev.likeCount ?? 0) + (nextLiked ? 1 : -1)
+      if (article) {
+        const nextLiked = !article.isLiked
+        const nextCount = (article.likeCount ?? 0) + (nextLiked ? 1 : -1)
         // 同步到全局 store，让列表卡片上的点赞数也能立即更新
         patchArticle(articleId, { isLiked: nextLiked, likeCount: nextCount })
-        return { ...prev, isLiked: nextLiked, likeCount: nextCount }
-      })
+        setArticlePatch({ isLiked: nextLiked, likeCount: nextCount })
+      }
       // 点赞可能触发新通知，刷新一下
       refreshNotifications()
-    } catch (err) {
-      message.error(err instanceof ApiError ? err.message : '操作失败')
-    } finally {
-      setLiking(false)
-    }
+      return true
+    })
   }
 
   const sendComment = async () => {
     if (!commentText.trim()) return
-    setSending(true)
-    try {
+    const ok = await runSendComment(async () => {
       await createComment(articleId, { content: commentText.trim() })
-      message.success('评论发表成功')
-      setCommentText('')
-      setCommentPage(0)
-      void loadComments()
-    } catch (err) {
-      message.error(err instanceof ApiError ? err.message : '评论失败')
-    } finally {
-      setSending(false)
-    }
+      return true
+    })
+    if (!ok) return
+    message.success('评论发表成功')
+    setCommentText('')
+    setCommentPage(0)
+    reloadComments()
   }
 
   if (loading) {
@@ -364,7 +364,7 @@ export default function ArticleDetailPage() {
             {comments && comments.content.length > 0 ? (
               <>
                 {comments.content.map((c) => (
-                  <CommentItem key={c.id} comment={c} articleId={articleId} canManage={isAdmin} reload={loadComments} />
+                  <CommentItem key={c.id} comment={c} articleId={articleId} canManage={isAdmin} reload={reloadComments} />
                 ))}
                 {comments.totalPages > 1 && (
                   <Pagination

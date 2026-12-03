@@ -1,7 +1,6 @@
 /**
  * 数据看板：用户 / 文章 / 评论三块统计卡片。
  */
-import { useEffect, useState } from 'react'
 import { Card, Col, Row, Skeleton, Statistic, Typography } from 'antd'
 import {
   CommentOutlined,
@@ -11,16 +10,13 @@ import {
   TeamOutlined,
 } from '@ant-design/icons'
 import { getDashboardStats } from '@/api'
-import type { DashboardStatsDTO } from '@/types'
+import { useAsyncData } from '@/hooks/useAsyncData'
 
 const { Title } = Typography
 
 export default function DashboardPage() {
-  const [stats, setStats] = useState<DashboardStatsDTO | null>(null)
-
-  useEffect(() => {
-    getDashboardStats().then(setStats).catch(() => setStats(null))
-  }, [])
+  // 与原实现一致：请求失败保持 null，页面回落到骨架屏
+  const { data: stats } = useAsyncData(() => getDashboardStats(), [])
 
   if (!stats) return <Skeleton active paragraph={{ rows: 6 }} />
 

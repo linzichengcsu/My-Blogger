@@ -3,7 +3,7 @@
  * - /profile      当前用户：资料编辑、头像上传、修改密码、我的文章、收藏夹
  * - /u/:userId    公开主页：用户卡片 + TA 的已发布文章列表
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Avatar,
   Button,
@@ -39,11 +39,8 @@ import ArticleCard from '@/components/ArticleCard'
 import {
   archiveArticle,
   changeMyPassword,
-  createCategory,
   deleteArticle,
-  deleteCategory,
   getArticlesByAuthor,
-  getMyCategories,
   getUserProfile,
   publishArticle,
   updateMyInfo,
@@ -51,15 +48,14 @@ import {
 } from '@/api'
 import { ApiError } from '@/api/request'
 import { useAuthStore } from '@/stores'
-import type {
-  ArticleListItemDTO,
-  CategoryDTO,
-  PageResponse,
-  UserPasswordChangeRequest,
-  UserProfileDTO,
-  UserUpdateRequest,
-} from '@/types'
+import type { UserPasswordChangeRequest, UserUpdateRequest } from '@/types'
 import { ROUTES } from '@/constants/routes'
+import { ARTICLE_STATUS_META } from '@/constants/status'
+import { NEW_PASSWORD_RULES, PASSWORD_PLACEHOLDER } from '@/constants/validation'
+import { useAsyncAction } from '@/hooks/useAsyncAction'
+import { useAsyncData } from '@/hooks/useAsyncData'
+import { useAuthorArticles } from '@/hooks/useArticles'
+import { useMyCategories } from '@/hooks/useMyCategories'
 import { displayName, fileUrl, formatDate, formatDateTime } from '@/utils'
 
 /** customRequest 入参类型，直接从 antd 推导，避免依赖 rc-upload 内部路径 */
@@ -72,26 +68,19 @@ const { Title, Paragraph, Text } = Typography
 function PublicProfile({ userId }: { userId: number }) {
   const navigate = useNavigate()
   const me = useAuthStore((s) => s.user)
-  const [profile, setProfile] = useState<UserProfileDTO | null>(null)
-  const [articles, setArticles] = useState<PageResponse<ArticleListItemDTO> | null>(null)
   const [page, setPage] = useState(0)
-  const [loading, setLoading] = useState(true)
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    try {
-      const [p, a] = await Promise.all([
+  // 与原实现一致：资料与文章列表用 Promise.all 同时请求，翻页时两者一起刷新
+  const { data, loading } = useAsyncData(
+    () =>
+      Promise.all([
         getUserProfile(userId),
         getArticlesByAuthor(userId, { page, size: 8, sortBy: 'createdAt', sortDirection: 'desc' }),
-      ])
-      setProfile(p)
-      setArticles(a)
-    } finally {
-      setLoading(false)
-    }
-  }, [userId, page])
-
-  useEffect(() => { void load() }, [load])
+      ]),
+    [userId, page],
+  )
+  const profile = data?.[0] ?? null
+  const articles = data?.[1] ?? null
 
   if (loading) return <Skeleton active />
   if (!profile) return <Card><Empty description="用户不存在" /></Card>
@@ -147,51 +136,46 @@ function MyProfile() {
   const navigate = useNavigate()
   const [profileForm] = Form.useForm<UserUpdateRequest>()
   const [pwdForm] = Form.useForm<UserPasswordChangeRequest>()
-  const [savingProfile, setSavingProfile] = useState(false)
-  const [savingPwd, setSavingPwd] = useState(false)
-  const [uploading, setUploading] = useState(false)
 
   useEffect(() => {
     if (user) profileForm.setFieldsValue({ displayName: user.displayName ?? '', bio: user.bio ?? '', avatar: user.avatar ?? '' })
   }, [user, profileForm])
 
+  const { loading: savingProfile, run: runSaveProfile } = useAsyncAction((err) =>
+    message.error(err instanceof ApiError ? err.message : '保存失败'),
+  )
+  const { loading: savingPwd, run: runChangePassword } = useAsyncAction((err) =>
+    message.error(err instanceof ApiError ? err.message : '修改失败'),
+  )
+  const { loading: uploading, run: runUpload } = useAsyncAction((err) =>
+    message.error(err instanceof ApiError ? err.message : '上传失败'),
+  )
+
   const customUpload = async (option: UploadRequestOption) => {
-    setUploading(true)
-    try {
-      const res = await uploadFile(option.file as File)
-      profileForm.setFieldValue('avatar', res.fileUrl ?? res.fileName ?? '')
-      setUser(user ? { ...user, avatar: res.fileUrl ?? res.fileName } : user)
-      message.success('头像上传成功，保存资料后生效')
-    } catch (err) {
-      message.error(err instanceof ApiError ? err.message : '上传失败')
-    } finally {
-      setUploading(false)
-    }
+    const res = await runUpload(() => uploadFile(option.file as File))
+    if (!res) return
+    profileForm.setFieldValue('avatar', res.fileUrl ?? res.fileName ?? '')
+    setUser(user ? { ...user, avatar: res.fileUrl ?? res.fileName } : user)
+    message.success('头像上传成功，保存资料后生效')
   }
 
   const saveProfile = async (values: UserUpdateRequest) => {
-    setSavingProfile(true)
-    try {
+    const ok = await runSaveProfile(async () => {
       await updateMyInfo(values)
       await refreshUser()
-      message.success('资料已更新')
-    } catch (err) {
-      message.error(err instanceof ApiError ? err.message : '保存失败')
-    } finally {
-      setSavingProfile(false)
-    }
+      return true
+    })
+    if (ok) message.success('资料已更新')
   }
 
   const changePassword = async (values: UserPasswordChangeRequest) => {
-    setSavingPwd(true)
-    try {
+    const ok = await runChangePassword(async () => {
       await changeMyPassword(values)
+      return true
+    })
+    if (ok) {
       message.success('密码修改成功')
       pwdForm.resetFields()
-    } catch (err) {
-      message.error(err instanceof ApiError ? err.message : '修改失败')
-    } finally {
-      setSavingPwd(false)
     }
   }
 
@@ -265,14 +249,10 @@ function MyProfile() {
                     <Form.Item
                       label="新密码"
                       name="newPassword"
-                      rules={[
-                        { required: true, message: '请输入新密码' },
-                        { min: 8, max: 20, message: '密码长度 8-20 位' },
-                        { pattern: /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).+$/, message: '需包含大小写字母、数字和特殊字符' },
-                      ]}
+                      rules={NEW_PASSWORD_RULES}
                       hasFeedback
                     >
-                      <Input.Password placeholder="8-20 位，含大小写/数字/特殊字符" />
+                      <Input.Password placeholder={PASSWORD_PLACEHOLDER} />
                     </Form.Item>
                     <Form.Item
                       label="确认新密码"
@@ -304,36 +284,19 @@ function MyProfile() {
 /* ---------------- 我的文章标签页 ---------------- */
 
 function MyArticlesTab({ userId, navigate }: { userId: number; navigate: ReturnType<typeof useNavigate> }) {
-  const [articles, setArticles] = useState<PageResponse<ArticleListItemDTO> | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [page, setPage] = useState(0)
-
-  const load = useCallback(async () => {
-    setLoading(true)
-    try {
-      // 后端对作者本人返回全部状态（含草稿/归档）
-      setArticles(await getArticlesByAuthor(userId, { page, size: 8, sortBy: 'createdAt', sortDirection: 'desc' }))
-    } finally {
-      setLoading(false)
-    }
-  }, [userId, page])
-
-  useEffect(() => { void load() }, [load])
+  const { data: articles, loading, page, setPage, reload } = useAuthorArticles(userId)
+  const { run } = useAsyncAction((err) =>
+    message.error(err instanceof ApiError ? err.message : '操作失败'),
+  )
 
   const act = async (fn: () => Promise<unknown>, success: string) => {
-    try {
+    const ok = await run(async () => {
       await fn()
-      message.success(success)
-      void load()
-    } catch (err) {
-      message.error(err instanceof ApiError ? err.message : '操作失败')
-    }
-  }
-
-  const statusMap: Record<string, { label: string; color: string }> = {
-    DRAFT: { label: '草稿', color: 'default' },
-    RELEASE: { label: '已发布', color: 'green' },
-    ARCHIVE: { label: '已归档', color: 'orange' },
+      return true
+    })
+    if (!ok) return
+    message.success(success)
+    reload()
   }
 
   if (loading) return <Skeleton active />
@@ -366,7 +329,7 @@ function MyArticlesTab({ userId, navigate }: { userId: number; navigate: ReturnT
                 <Space size={8}>
                   <a onClick={() => navigate(ROUTES.article(article.id!))}>{article.title}</a>
                   {article.status && (
-                    <Tag color={statusMap[article.status]?.color}>{statusMap[article.status]?.label}</Tag>
+                    <Tag color={ARTICLE_STATUS_META[article.status]?.color}>{ARTICLE_STATUS_META[article.status]?.label}</Tag>
                   )}
                 </Space>
               }
@@ -392,24 +355,18 @@ function MyArticlesTab({ userId, navigate }: { userId: number; navigate: ReturnT
 
 function MyCategoriesTab() {
   const [form] = Form.useForm<{ name: string; description?: string }>()
-  const [list, setList] = useState<CategoryDTO[]>([])
-  const [loading, setLoading] = useState(true)
-  const [creating, setCreating] = useState(false)
   const [searchKeyword, setSearchKeyword] = useState('')
 
   // 进入页面即加载本人创建的收藏夹，无需先搜索关键词
-  const load = useCallback(async () => {
-    setLoading(true)
-    try {
-      setList(await getMyCategories())
-    } catch (err) {
-      message.error(err instanceof ApiError ? err.message : '收藏夹加载失败')
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => { void load() }, [load])
+  const { list, loading, create, remove } = useMyCategories({
+    onError: (err) => message.error(err instanceof ApiError ? err.message : '收藏夹加载失败'),
+  })
+  const { run: runCreate, loading: creating } = useAsyncAction((err) =>
+    message.error(err instanceof ApiError ? err.message : '创建失败'),
+  )
+  const { run: runRemove } = useAsyncAction((err) =>
+    message.error(err instanceof ApiError ? err.message : '删除失败'),
+  )
 
   // 搜索框仅在本人收藏夹范围内做客户端过滤，默认展示全部
   const keyword = searchKeyword.trim().toLowerCase()
@@ -417,35 +374,29 @@ function MyCategoriesTab() {
     ? list.filter((c) => c.name?.toLowerCase().includes(keyword) || c.description?.toLowerCase().includes(keyword))
     : list
 
-  const create = async (values: { name: string; description?: string }) => {
-    setCreating(true)
-    try {
-      await createCategory({ name: values.name, description: values.description })
-      message.success('收藏夹创建成功')
-      form.resetFields()
-      void load()
-    } catch (err) {
-      message.error(err instanceof ApiError ? err.message : '创建失败')
-    } finally {
-      setCreating(false)
-    }
+  const submitCreate = async (values: { name: string; description?: string }) => {
+    const ok = await runCreate(async () => {
+      await create({ name: values.name, description: values.description })
+      return true
+    })
+    if (!ok) return
+    message.success('收藏夹创建成功')
+    form.resetFields()
   }
 
-  const remove = async (id: number) => {
-    try {
-      await deleteCategory(id)
-      message.success('收藏夹已删除')
-      void load()
-    } catch (err) {
-      message.error(err instanceof ApiError ? err.message : '删除失败')
-    }
+  const removeCategory = async (id: number) => {
+    const ok = await runRemove(async () => {
+      await remove(id)
+      return true
+    })
+    if (ok) message.success('收藏夹已删除')
   }
 
   return (
     <Row gutter={24}>
       <Col xs={24} md={10}>
         <Card size="small" title="新建收藏夹">
-          <Form form={form} layout="vertical" onFinish={create}>
+          <Form form={form} layout="vertical" onFinish={submitCreate}>
             <Form.Item
               label="名称"
               name="name"
@@ -486,7 +437,7 @@ function MyCategoriesTab() {
               renderItem={(item) => (
                 <List.Item
                   actions={[
-                    <Popconfirm key="del" title="确认删除该收藏夹？" onConfirm={() => remove(item.id!)}>
+                    <Popconfirm key="del" title="确认删除该收藏夹？" onConfirm={() => removeCategory(item.id!)}>
                       <Button size="small" type="link" danger icon={<DeleteOutlined />}>删除</Button>
                     </Popconfirm>,
                   ]}

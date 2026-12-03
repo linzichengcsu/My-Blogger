@@ -1,6 +1,7 @@
 package csulzc.My_Personal_Blogger.api.response;
 
 import jakarta.persistence.OptimisticLockException;
+import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
@@ -12,6 +13,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -64,6 +66,39 @@ public class GlobalExceptionHandler {
         log.warn("参数绑定失败: {}", errors);
         return ResponseEntity.badRequest()
                 .body(Result.error(400, "参数绑定失败", errors));
+    }
+
+    /**
+     * 控制器方法参数（@PathVariable / @RequestParam）约束校验失败。
+     * Spring Framework 6.1+ 内置方法校验会抛出该异常，必须显式处理为 400，
+     * 否则会被兜底的 RuntimeException 处理器转成 500。
+     */
+    @ExceptionHandler(HandlerMethodValidationException.class)
+    public ResponseEntity<Result<Void>> handleHandlerMethodValidationException(HandlerMethodValidationException e) {
+        String message = e.getParameterValidationResults().stream()
+                .flatMap(result -> result.getResolvableErrors().stream())
+                .map(error -> error.getDefaultMessage())
+                .filter(msg -> msg != null && !msg.isBlank())
+                .findFirst()
+                .orElse("参数验证失败");
+        log.warn("参数验证失败: {}", message);
+        return ResponseEntity.badRequest()
+                .body(Result.error(400, message));
+    }
+
+    /**
+     * 类级 @Validated 触发的方法校验失败（与上面的内置校验互为兜底）。
+     */
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<Result<Void>> handleConstraintViolationException(ConstraintViolationException e) {
+        String message = e.getConstraintViolations().stream()
+                .map(violation -> violation.getMessage())
+                .filter(msg -> msg != null && !msg.isBlank())
+                .findFirst()
+                .orElse("参数验证失败");
+        log.warn("参数验证失败: {}", message);
+        return ResponseEntity.badRequest()
+                .body(Result.error(400, message));
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)

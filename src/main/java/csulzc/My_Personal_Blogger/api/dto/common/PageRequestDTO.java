@@ -19,11 +19,11 @@ import java.util.Map;
 @AllArgsConstructor
 public class PageRequestDTO {
     @Min(value = 0, message = "页码不能小于0")
-    private int page;
+    private int page = 0;
 
     @Min(value = 1, message = "每页数量不能小于1")
     @Max(value = 100, message = "每页数量不能大于100")
-    private int size;
+    private int size = 10;
 
     @Pattern(regexp = "^[a-zA-Z0-9_\\-.]+$", message = "排序字段只能包含字母、数字和下划线")
     private String sortBy;

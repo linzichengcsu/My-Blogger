@@ -42,14 +42,13 @@ public class ArticleService {
     private final ArticleRepository articleRepository;
     private final CategoryRepository categoryRepository;
     private final UserRepository userRepository;
-    private final CommentRepository commentRepository;
-    private final ArticleLikeRepository articleLikeRepository;
-    private final ArticleTagRepository articleTagRepository;
     private final TagService tagService;
     private final ArticleStatService articleStatService;
     private final AuthorizationGuard authorizationGuard;
     private final ArticleSearchService articleSearchService;
     private final ArticleListAssembler articleListAssembler;
+    private final CommentService commentService;
+    private final ArticleDeletionService articleDeletionService;
     private final ApplicationEventPublisher applicationEventPublisher;
 
     /**
@@ -283,47 +282,13 @@ public class ArticleService {
     })
     @Transactional(timeout = 30)
     public void deleteArticle(Long articleId, CurrentUser currentUser) {
-        Article article = articleRepository.findById(articleId)
-                .orElseThrow(() -> new EntityNotFoundException("文章不存在"));
-
-        User author = article.getAuthor();
-        if (author == null) {
-            throw new IllegalStateException("文章作者信息缺失");
-        }
-        authorizationGuard.requireOwnerOrAdmin(currentUser, author.getId(), "文章");
-
-        // 先删分类关联与评论（各一条批量 SQL），再删文章本身；
-        // 评论先删回复再删顶级，避免自引用外键约束冲突
-        articleRepository.deleteCategoryMappings(articleId);
-        articleTagRepository.deleteByArticleId(articleId);
-        articleLikeRepository.deleteByArticleId(articleId);
-        commentRepository.deleteRepliesByArticle(article);
-        commentRepository.deleteTopLevelByArticle(article);
-        articleRepository.deleteByIdDirect(articleId);
-
-        // 事务提交后从 Elasticsearch 删除对应文档
-        publishDeleteEvent(articleId);
+        articleDeletionService.deleteArticle(articleId, currentUser);
     }
 
     @CacheEvict(cacheNames = "article:list", allEntries = true)
     @Transactional(timeout = 120)
     public int batchDeleteArticles(List<Long> articleIds) {
-        if (articleIds == null || articleIds.isEmpty()) {
-            return 0;
-        }
-        int total = 0;
-        for (List<Long> batch : partition(articleIds, BATCH_SIZE)) {
-            // 先清理评论（先回复后顶级）与分类关联，避免外键约束失败
-            commentRepository.batchDeleteRepliesByArticleIds(batch);
-            commentRepository.batchDeleteTopLevelByArticleIds(batch);
-            articleRepository.batchDeleteCategoryMappings(batch);
-            articleTagRepository.deleteByArticleIdIn(batch);
-            articleLikeRepository.deleteByArticleIdIn(batch);
-            total += articleRepository.batchDeleteByIds(batch);
-            // 事务提交后从 Elasticsearch 批量删除
-            publishBulkDeleteEvent(batch);
-        }
-        return total;
+        return articleDeletionService.batchDeleteArticles(articleIds);
     }
 
     @CacheEvict(cacheNames = "article:list", allEntries = true)
@@ -454,8 +419,8 @@ public class ArticleService {
                 .status(article.getStatus())
                 .likeCount(article.getLikeCount())
                 .favoriteCount(article.getFavoriteCount())
-                .commentCount((int) commentRepository.countByArticle(article))
-                .author(articleListAssembler.convertToUserProfileDTO(article.getAuthor()))
+                .commentCount((int) commentService.countComments(article))
+                .author(UserProfileMapper.toProfile(article.getAuthor()))
                 .categories(articleListAssembler.convertToCategoryDTOs(article.getCategories()))
                 .tags(tagService.getTagNamesByArticleId(article.getId()))
                 .build();
@@ -477,15 +442,6 @@ public class ArticleService {
     }
 
     /**
-     * 发布单篇文章删除事件（事务提交后删除 ES 文档）
-     */
-    private void publishDeleteEvent(Long articleId) {
-        applicationEventPublisher.publishEvent(new ArticleIndexEvent(
-                this, ArticleIndexEvent.Operation.DELETE,
-                List.of(ArticleIndexPayload.builder().articleId(articleId).build())));
-    }
-
-    /**
      * 发布批量索引事件：重新加载最新文章数据（含作者与分类）后同步 ES。
      * 批量更新走直接 SQL，内存中的实体已过期，必须重新查询。
      */
@@ -498,19 +454,5 @@ public class ArticleService {
                 .toList();
         applicationEventPublisher.publishEvent(new ArticleIndexEvent(
                 this, ArticleIndexEvent.Operation.BULK_INDEX, payloads));
-    }
-
-    /**
-     * 发布批量删除事件（事务提交后批量删除 ES 文档）
-     */
-    private void publishBulkDeleteEvent(List<Long> articleIds) {
-        if (articleIds == null || articleIds.isEmpty()) {
-            return;
-        }
-        List<ArticleIndexPayload> payloads = articleIds.stream()
-                .map(id -> ArticleIndexPayload.builder().articleId(id).build())
-                .toList();
-        applicationEventPublisher.publishEvent(new ArticleIndexEvent(
-                this, ArticleIndexEvent.Operation.BULK_DELETE, payloads));
     }
 }

@@ -8,6 +8,10 @@ import csulzc.My_Personal_Blogger.service.business.CategoryService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -44,11 +48,8 @@ public class CategoryController {
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "更新收藏夹", description = "更新指定ID的收藏夹")
     public ResponseEntity<Result<CategoryDTO>> updateCategory(
-            @PathVariable Long categoryId,
+            @PathVariable @Positive(message = "收藏夹ID无效") Long categoryId,
             @Valid @RequestBody CategoryRequest request) {
-        if (categoryId == null || categoryId <= 0) {
-            throw new IllegalArgumentException("收藏夹ID无效");
-        }
         CategoryDTO category = categoryService.updateCategory(
                 categoryId, currentUserResolver.requireCurrentUser(), request);
         return ResponseEntity.ok(Result.success(category, "收藏夹更新成功"));
@@ -60,10 +61,7 @@ public class CategoryController {
     @GetMapping("/{categoryId}")
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "获取收藏夹详情", description = "获取指定ID的收藏夹详情")
-    public ResponseEntity<Result<CategoryDTO>> getCategoryById(@PathVariable Long categoryId) {
-        if (categoryId == null || categoryId <= 0) {
-            throw new IllegalArgumentException("收藏夹ID无效");
-        }
+    public ResponseEntity<Result<CategoryDTO>> getCategoryById(@PathVariable @Positive(message = "收藏夹ID无效") Long categoryId) {
         CategoryDTO category = categoryService.getCategoryById(categoryId);
         return ResponseEntity.ok(Result.success(category));
     }
@@ -74,10 +72,8 @@ public class CategoryController {
     @GetMapping("/name/{name}")
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "获取收藏夹详情", description = "获取指定名称的收藏夹详情")
-    public ResponseEntity<Result<CategoryDTO>> getCategoryByName(@PathVariable String name) {
-        if (name == null || name.trim().isEmpty()) {
-            throw new IllegalArgumentException("收藏夹名称不能为空");
-        }
+    public ResponseEntity<Result<CategoryDTO>> getCategoryByName(
+            @PathVariable @NotBlank(message = "收藏夹名称不能为空") String name) {
         CategoryDTO category = categoryService.getCategoryByName(name);
         return ResponseEntity.ok(Result.success(category));
     }
@@ -89,15 +85,10 @@ public class CategoryController {
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "获取所有收藏夹", description = "获取所有收藏夹列表，分页显示")
     public ResponseEntity<Result<PageResponseDTO<CategoryDTO>>> getAllCategories(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(defaultValue = "0") @Min(value = 0, message = "页码不能为负数") int page,
+            @RequestParam(defaultValue = "10") @Min(value = 1, message = "每页大小必须在1-100之间")
+            @Max(value = 100, message = "每页大小必须在1-100之间") int size,
             @RequestParam(defaultValue = "createdAt") String sortBy) {
-        if (page < 0) {
-            throw new IllegalArgumentException("页码不能为负数");
-        }
-        if (size <= 0 || size > 100) {
-            throw new IllegalArgumentException("每页大小必须在1-100之间");
-        }
         PageResponseDTO<CategoryDTO> categories = categoryService.getAllCategories(page, size, sortBy);
         return ResponseEntity.ok(Result.success(categories));
     }
@@ -142,10 +133,7 @@ public class CategoryController {
     @Operation(summary = "搜索收藏夹", description = "根据关键词搜索收藏夹")
     @GetMapping("/search")
     public ResponseEntity<Result<List<CategoryDTO>>> searchCategories(
-            @RequestParam String keyword) {
-        if (keyword == null || keyword.trim().isEmpty()) {
-            throw new IllegalArgumentException("搜索关键词不能为空");
-        }
+            @RequestParam @NotBlank(message = "搜索关键词不能为空") String keyword) {
         List<CategoryDTO> categories = categoryService.searchCategories(keyword);
         return ResponseEntity.ok(Result.success(categories));
     }
@@ -167,10 +155,7 @@ public class CategoryController {
     @Operation(summary = "删除收藏夹", description = "删除指定ID的收藏夹")
     @DeleteMapping("/{categoryId}")
     @PreAuthorize("isAuthenticated()")
-    public ResponseEntity<Result<Void>> deleteCategory(@PathVariable Long categoryId) {
-        if (categoryId == null || categoryId <= 0) {
-            throw new IllegalArgumentException("收藏夹ID无效");
-        }
+    public ResponseEntity<Result<Void>> deleteCategory(@PathVariable @Positive(message = "收藏夹ID无效") Long categoryId) {
         categoryService.deleteCategory(categoryId, currentUserResolver.requireCurrentUser());
         return ResponseEntity.ok(Result.success(null, "收藏夹删除成功"));
     }
@@ -182,11 +167,8 @@ public class CategoryController {
     @DeleteMapping("/{categoryId}/transfer")
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<Result<Void>> deleteCategoryAndTransferArticles(
-            @PathVariable Long categoryId,
+            @PathVariable @Positive(message = "收藏夹ID无效") Long categoryId,
             @RequestParam(required = false) Long targetCategoryId) {
-        if (categoryId == null || categoryId <= 0) {
-            throw new IllegalArgumentException("收藏夹ID无效");
-        }
         categoryService.deleteCategoryAndTransferArticles(
                 categoryId, targetCategoryId, currentUserResolver.requireCurrentUser());
         return ResponseEntity.ok(Result.success(null, "收藏夹删除成功，文章已转移"));

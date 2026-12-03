@@ -11,18 +11,9 @@ import { ApiError } from '@/api/request'
 import { useAuthStore } from '@/stores'
 import type { UserLoginRequest, UserPasswordCodeRequest, UserPasswordResetRequest, UserRegisterRequest } from '@/types'
 import { ROUTES } from '@/constants/routes'
+import { PASSWORD_RULES, USERNAME_RULES } from '@/constants/validation'
 
 const { Title, Text } = Typography
-
-/** 与后端 PasswordValidator 对齐：8-20 位，含大小写字母、数字、特殊字符 */
-const passwordRules = [
-  { required: true, message: '请输入密码' },
-  { min: 8, max: 20, message: '密码长度 8-20 位' },
-  {
-    pattern: /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).+$/,
-    message: '需包含大小写字母、数字和特殊字符',
-  },
-]
 
 function AuthCard({ title, children, footer }: { title: string; children: React.ReactNode; footer: React.ReactNode }) {
   return (
@@ -156,7 +147,7 @@ export function ForgotPasswordPage() {
           <Form.Item name="code" rules={[{ required: true, message: '请输入邮箱验证码' }]}>
             <Input prefix={<SafetyOutlined />} placeholder="邮箱验证码" />
           </Form.Item>
-          <Form.Item name="newPassword" rules={passwordRules} hasFeedback>
+          <Form.Item name="newPassword" rules={PASSWORD_RULES} hasFeedback>
             <Input.Password prefix={<LockOutlined />} placeholder="新密码（8-20 位，含大小写/数字/特殊字符）" />
           </Form.Item>
           <Form.Item
@@ -208,11 +199,7 @@ export function RegisterPage() {
       <Form form={form} size="large" onFinish={onFinish} autoComplete="off">
         <Form.Item
           name="username"
-          rules={[
-            { required: true, message: '请输入用户名' },
-            { min: 3, max: 20, message: '用户名长度 3-20 位' },
-            { pattern: /^[a-zA-Z0-9_]+$/, message: '只能包含字母、数字和下划线' },
-          ]}
+          rules={USERNAME_RULES}
         >
           <Input prefix={<UserOutlined />} placeholder="用户名（3-20 位字母数字下划线）" />
         </Form.Item>
@@ -222,7 +209,7 @@ export function RegisterPage() {
         <Form.Item name="displayName" rules={[{ max: 50, message: '显示名称不超过 50 个字符' }]}>
           <Input prefix={<UserOutlined />} placeholder="显示名称（可选）" />
         </Form.Item>
-        <Form.Item name="password" rules={passwordRules} hasFeedback>
+        <Form.Item name="password" rules={PASSWORD_RULES} hasFeedback>
           <Input.Password prefix={<LockOutlined />} placeholder="密码（8-20 位，含大小写/数字/特殊字符）" />
         </Form.Item>
         <Form.Item

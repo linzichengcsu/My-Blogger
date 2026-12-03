@@ -26,8 +26,10 @@ import { useNavigate, useParams } from 'react-router-dom'
 import MarkdownView from '@/components/MarkdownView'
 import { createArticle, getAllTags, getArticleById, getMyCategories, updateArticle, uploadFile } from '@/api'
 import { ApiError } from '@/api/request'
-import type { ArticleCreateRequest, ArticleStatus, CategoryDTO, TagDTO } from '@/types'
+import type { ArticleCreateRequest, ArticleStatus, TagDTO } from '@/types'
 import { ROUTES } from '@/constants/routes'
+import { useAsyncAction } from '@/hooks/useAsyncAction'
+import { useAsyncData } from '@/hooks/useAsyncData'
 import { fileUrl } from '@/utils'
 
 type ArticleForm = Omit<ArticleCreateRequest, 'status'> & { status: ArticleStatus }
@@ -41,72 +43,65 @@ export default function WritePage() {
   const isEdit = Boolean(articleId)
   const navigate = useNavigate()
   const [form] = Form.useForm<ArticleForm>()
-  const [categories, setCategories] = useState<CategoryDTO[]>([])
-  const [allTags, setAllTags] = useState<TagDTO[]>([])
   const [loading, setLoading] = useState(isEdit)
-  const [saving, setSaving] = useState(false)
-  const [uploading, setUploading] = useState(false)
   const [coverImage, setCoverImage] = useState<string>()
   const content = Form.useWatch('content', form)
   const tags = Form.useWatch('tags', form) as string[] | undefined
 
+  const { data: categoriesData } = useAsyncData(() => getMyCategories().catch(() => []), [])
+  const { data: allTagsData } = useAsyncData(() => getAllTags().catch(() => []), [])
+  const categories = useMemo(() => categoriesData ?? [], [categoriesData])
+  const allTags: TagDTO[] = useMemo(() => allTagsData ?? [], [allTagsData])
+
+  const { loading: saving, run: runSave } = useAsyncAction((err) => {
+    if (err instanceof ApiError) message.error(err.message)
+  })
+  const { loading: uploading, run: runUpload } = useAsyncAction((err) =>
+    message.error(err instanceof ApiError ? err.message : '上传失败'),
+  )
+
   useEffect(() => {
-    // 只加载本人创建的收藏夹，避免看到其他用户创建的收藏夹
-    getMyCategories().then(setCategories).catch(() => setCategories([]))
-    // 加载全部已有标签，供选择器联想（仍可输入新标签自动创建）
-    getAllTags().then(setAllTags).catch(() => setAllTags([]))
-    if (articleId) {
-      getArticleById(articleId)
-        .then((a) => {
-          setCoverImage(a.coverImage ?? undefined)
-          form.setFieldsValue({
-            title: a.title ?? '',
-            content: a.content ?? '',
-            summary: a.summary ?? '',
-            coverImage: a.coverImage ?? '',
-            categoryIds: a.categories?.map((c) => c.id!).filter((v): v is number => Boolean(v)) ?? [],
-            tags: a.tags ?? [],
-            status: a.status ?? 'DRAFT',
-          })
+    if (!articleId) return
+    getArticleById(articleId)
+      .then((a) => {
+        setCoverImage(a.coverImage ?? undefined)
+        form.setFieldsValue({
+          title: a.title ?? '',
+          content: a.content ?? '',
+          summary: a.summary ?? '',
+          coverImage: a.coverImage ?? '',
+          categoryIds: a.categories?.map((c) => c.id!).filter((v): v is number => Boolean(v)) ?? [],
+          tags: a.tags ?? [],
+          status: a.status ?? 'DRAFT',
         })
-        .catch(() => message.error('文章加载失败'))
-        .finally(() => setLoading(false))
-    }
+      })
+      .catch(() => message.error('文章加载失败'))
+      .finally(() => setLoading(false))
   }, [articleId, form])
 
   const categoryOptions = useMemo(() => categories.map((c) => ({ label: c.name ?? '', value: c.id! })), [categories])
   const tagOptions = useMemo(() => allTags.map((t) => ({ label: t.name ?? '', value: t.name ?? '' })), [allTags])
 
   const customUpload = async (option: UploadRequestOption) => {
-    setUploading(true)
-    try {
-      const res = await uploadFile(option.file as File, () => undefined)
-      const url = res.fileUrl ?? res.fileName ?? ''
-      setCoverImage(url)
-      form.setFieldValue('coverImage', url)
-      message.success('封面上传成功')
-    } catch (err) {
-      message.error(err instanceof ApiError ? err.message : '上传失败')
-    } finally {
-      setUploading(false)
-    }
+    const res = await runUpload(() => uploadFile(option.file as File, () => undefined))
+    if (!res) return
+    const url = res.fileUrl ?? res.fileName ?? ''
+    setCoverImage(url)
+    form.setFieldValue('coverImage', url)
+    message.success('封面上传成功')
   }
 
   const submit = async (status: ArticleStatus) => {
     const values = await form.validateFields()
     const payload = { ...values, status }
-    setSaving(true)
-    try {
-      const saved = isEdit
-        ? await updateArticle(articleId!, payload)
-        : await createArticle(payload as ArticleCreateRequest)
-      message.success(isEdit ? '文章已更新' : status === 'RELEASE' ? '文章已发布' : '草稿已保存')
-      navigate(ROUTES.article(saved.id!))
-    } catch (err) {
-      if (err instanceof ApiError) message.error(err.message)
-    } finally {
-      setSaving(false)
-    }
+    const saved = await runSave(() =>
+      isEdit
+        ? updateArticle(articleId!, payload)
+        : createArticle(payload as ArticleCreateRequest),
+    )
+    if (!saved) return
+    message.success(isEdit ? '文章已更新' : status === 'RELEASE' ? '文章已发布' : '草稿已保存')
+    navigate(ROUTES.article(saved.id!))
   }
 
   if (loading) return <Card><Skeleton active paragraph={{ rows: 8 }} /></Card>

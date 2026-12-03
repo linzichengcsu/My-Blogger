@@ -7,6 +7,7 @@ import csulzc.My_Personal_Blogger.service.business.TagService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -37,10 +38,8 @@ public class TagController {
      */
     @GetMapping("/{tagId}")
     @Operation(summary = "获取标签详情", description = "公开访问，获取指定ID的标签详情")
-    public ResponseEntity<Result<TagDTO>> getTagById(@PathVariable Long tagId) {
-        if (tagId == null || tagId <= 0) {
-            throw new IllegalArgumentException("标签ID无效");
-        }
+    public ResponseEntity<Result<TagDTO>> getTagById(
+            @PathVariable @Positive(message = "标签ID无效") Long tagId) {
         TagDTO tag = tagService.getTagById(tagId);
         return ResponseEntity.ok(Result.success(tag));
     }
@@ -63,11 +62,8 @@ public class TagController {
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "更新标签", description = "更新指定ID的标签")
     public ResponseEntity<Result<TagDTO>> updateTag(
-            @PathVariable Long tagId,
+            @PathVariable @Positive(message = "标签ID无效") Long tagId,
             @Valid @RequestBody TagRequest request) {
-        if (tagId == null || tagId <= 0) {
-            throw new IllegalArgumentException("标签ID无效");
-        }
         TagDTO tag = tagService.updateTag(tagId, request);
         return ResponseEntity.ok(Result.success(tag, "标签更新成功"));
     }
@@ -78,10 +74,8 @@ public class TagController {
     @DeleteMapping("/{tagId}")
     @PreAuthorize("isAuthenticated()")
     @Operation(summary = "删除标签", description = "删除指定ID的标签；仍有文章引用时不允许删除")
-    public ResponseEntity<Result<Void>> deleteTag(@PathVariable Long tagId) {
-        if (tagId == null || tagId <= 0) {
-            throw new IllegalArgumentException("标签ID无效");
-        }
+    public ResponseEntity<Result<Void>> deleteTag(
+            @PathVariable @Positive(message = "标签ID无效") Long tagId) {
         tagService.deleteTag(tagId);
         return ResponseEntity.ok(Result.success(null, "标签删除成功"));
     }

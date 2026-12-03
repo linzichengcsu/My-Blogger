@@ -2,16 +2,16 @@
  * 首页：文章信息流 + 右侧边栏。
  * 支持 URL 驱动的关键词搜索与分页（?keyword=&page=），
  * 收藏夹接口需要登录，侧栏收藏夹直接从已加载文章中聚合，点击走搜索。
+ * 分页与搜索都从 URL 读取，翻页用 navigate 更新 query，不引入第二套真值。
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { Card, Col, Empty, Pagination, Row, Skeleton, Space, Tag, Typography, Button } from 'antd'
 import { EditOutlined, FireOutlined } from '@ant-design/icons'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import ArticleCard from '@/components/ArticleCard'
-import { getArticleList, searchArticles } from '@/api'
-import type { ArticleListItemDTO, PageResponse } from '@/types'
+import { useArticleList } from '@/hooks/useArticles'
 import { ROUTES } from '@/constants/routes'
-import { useArticleStore, useAuthStore } from '@/stores'
+import { useAuthStore } from '@/stores'
 
 const { Title, Paragraph, Text } = Typography
 const PAGE_SIZE = 8
@@ -20,29 +20,10 @@ export default function HomePage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const isLoggedIn = useAuthStore((s) => s.isLoggedIn)
-  const hydrateList = useArticleStore((s) => s.hydrateList)
   const keyword = searchParams.get('keyword') ?? ''
   const page = Number(searchParams.get('page') ?? 0)
 
-  const [data, setData] = useState<PageResponse<ArticleListItemDTO> | null>(null)
-  const [loading, setLoading] = useState(true)
-
-  const load = useCallback(async () => {
-    setLoading(true)
-    try {
-      const res = keyword
-        ? await searchArticles(keyword, { page, size: PAGE_SIZE, sortBy: 'createdAt', sortDirection: 'desc' })
-        : await getArticleList({ page, size: PAGE_SIZE, sortBy: 'createdAt', sortDirection: 'desc' })
-      setData(res)
-      hydrateList(res.content)
-    } finally {
-      setLoading(false)
-    }
-  }, [keyword, page, hydrateList])
-
-  useEffect(() => {
-    void load()
-  }, [load])
+  const { data, loading } = useArticleList({ keyword, page, size: PAGE_SIZE })
 
   /** 从当前数据聚合收藏夹（名称 -> 出现次数） */
   const hotCategories = useMemo(() => {

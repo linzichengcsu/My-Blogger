@@ -159,6 +159,37 @@ public class CommentService {
     }
 
     /**
+     * 删除指定文章的全部评论（先删回复再删顶级，避免自引用外键约束冲突）。
+     * 评论数据由本服务负责，文章删除用例通过该方法复用清理逻辑。
+     */
+    @Transactional(timeout = 60)
+    public void deleteCommentsByArticle(Article article) {
+        commentRepository.deleteRepliesByArticle(article);
+        commentRepository.deleteTopLevelByArticle(article);
+    }
+
+    /**
+     * 批量删除多篇文章的全部评论（大列表按批执行，先删回复再删顶级）。
+     */
+    @Transactional(timeout = 120)
+    public void deleteCommentsByArticleIds(List<Long> articleIds) {
+        if (articleIds == null || articleIds.isEmpty()) {
+            return;
+        }
+        for (List<Long> batch : partition(articleIds, BATCH_SIZE)) {
+            commentRepository.batchDeleteRepliesByArticleIds(batch);
+            commentRepository.batchDeleteTopLevelByArticleIds(batch);
+        }
+    }
+
+    /**
+     * 统计指定文章的评论数（文章实体由调用方提供，避免重复查询）。
+     */
+    public long countComments(Article article) {
+        return commentRepository.countByArticle(article);
+    }
+
+    /**
      * 批量审核评论（大列表按批执行，避免超长 IN 子句）
      */
     @Transactional(timeout = 60)
@@ -322,14 +353,7 @@ public class CommentService {
      * 转换为 CommentDTO（列表场景：回复数与回复预览由批量查询预加载，不再访问懒加载集合）
      */
     private CommentDTO convertToDTO(Comment comment, long replyCount, List<Comment> replies) {
-        UserProfileDTO commenterDTO = UserProfileDTO.builder()
-                .id(comment.getCommenter().getId())
-                .username(comment.getCommenter().getUsername())
-                .displayName(comment.getCommenter().getDisplayName())
-                .avatar(comment.getCommenter().getAvatar())
-                .bio(comment.getCommenter().getBio())
-                .createdAt(comment.getCommenter().getCreatedAt())
-                .build();
+        UserProfileDTO commenterDTO = UserProfileMapper.toProfile(comment.getCommenter());
 
         CommentDTO dto = CommentDTO.builder()
                 .id(comment.getId())
@@ -382,24 +406,11 @@ public class CommentService {
      * 转换为 CommentReplyDTO
      */
     private CommentReplyDTO convertToReplyDTO(Comment reply, Comment parentComment) {
-        UserProfileDTO commenterDTO = UserProfileDTO.builder()
-                .id(reply.getCommenter().getId())
-                .username(reply.getCommenter().getUsername())
-                .displayName(reply.getCommenter().getDisplayName())
-                .avatar(reply.getCommenter().getAvatar())
-                .bio(reply.getCommenter().getBio())
-                .createdAt(reply.getCommenter().getCreatedAt())
-                .build();
+        UserProfileDTO commenterDTO = UserProfileMapper.toProfile(reply.getCommenter());
 
         UserProfileDTO replyToUserDTO = null;
         if (reply.getParentComment() != null && reply.getParentComment().getCommenter() != null) {
-            replyToUserDTO = UserProfileDTO.builder()
-                    .id(reply.getParentComment().getCommenter().getId())
-                    .username(reply.getParentComment().getCommenter().getUsername())
-                    .displayName(reply.getParentComment().getCommenter().getDisplayName())
-                    .avatar(reply.getParentComment().getCommenter().getAvatar())
-                    .bio(reply.getParentComment().getCommenter().getBio())
-                    .build();
+            replyToUserDTO = UserProfileMapper.toProfile(reply.getParentComment().getCommenter());
         }
 
         return CommentReplyDTO.builder()

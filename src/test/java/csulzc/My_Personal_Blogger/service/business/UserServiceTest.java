@@ -32,7 +32,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @DataJpaTest
 @ActiveProfiles("test")
-@Import({UserService.class, SecurityConfig.class, JwtTokenProvider.class, JwtProperties.class, PasswordValidator.class, AuthorizationGuard.class, JwtBlacklistService.class, LoginAttemptService.class, PasswordResetCodeService.class, LightweightMailService.class})
+@Import({UserService.class, AuthService.class, SecurityConfig.class, JwtTokenProvider.class, JwtProperties.class, PasswordValidator.class, AuthorizationGuard.class, JwtBlacklistService.class, LoginAttemptService.class, PasswordResetCodeService.class, LightweightMailService.class})
 @DisplayName("UserService 测试")
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 public class UserServiceTest {

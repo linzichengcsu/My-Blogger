@@ -117,16 +117,7 @@ public class NotificationService {
     }
 
     private NotificationDTO convertToDTO(Notification n) {
-        UserProfileDTO senderDTO = null;
-        if (n.getSender() != null) {
-            senderDTO = UserProfileDTO.builder()
-                    .id(n.getSender().getId())
-                    .username(n.getSender().getUsername())
-                    .displayName(n.getSender().getDisplayName())
-                    .avatar(n.getSender().getAvatar())
-                    .bio(n.getSender().getBio())
-                    .build();
-        }
+        UserProfileDTO senderDTO = UserProfileMapper.toProfile(n.getSender());
 
         return NotificationDTO.builder()
                 .id(n.getId())

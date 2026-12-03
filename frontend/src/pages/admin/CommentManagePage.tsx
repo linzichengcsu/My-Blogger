@@ -26,6 +26,7 @@ import {
 } from '@/api'
 import { ApiError } from '@/api/request'
 import type { CommentDTO, PageResponse } from '@/types'
+import { useAsyncAction } from '@/hooks/useAsyncAction'
 import { displayName, formatDateTime } from '@/utils'
 
 const { Title, Text } = Typography
@@ -57,15 +58,19 @@ export default function CommentManagePage() {
     }
   }
 
+  const { run } = useAsyncAction((err) =>
+    message.error(err instanceof ApiError ? err.message : '操作失败'),
+  )
+
   const act = async (fn: () => Promise<unknown>, success: string) => {
-    try {
+    const ok = await run(async () => {
       await fn()
-      message.success(success)
-      setSelectedIds([])
-      void load(page)
-    } catch (err) {
-      message.error(err instanceof ApiError ? err.message : '操作失败')
-    }
+      return true
+    })
+    if (!ok) return
+    message.success(success)
+    setSelectedIds([])
+    void load(page)
   }
 
   const columns: TableProps<CommentDTO>['columns'] = [

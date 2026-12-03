@@ -2,7 +2,7 @@
  * 用户管理：分页表格 + 关键词搜索；详情抽屉（状态/角色/启锁定操作）、
  * 资料编辑弹窗、重置密码弹窗、软删除。
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import {
   Avatar,
   Button,
@@ -43,66 +43,61 @@ import {
 } from '@/api'
 import { ApiError } from '@/api/request'
 import type { UserDetailDTO, UserPasswordChangeRequest, UserProfileDTO, UserUpdateRequest } from '@/types'
-import type { PageResponse } from '@/types'
+import { USER_STATUS_COLOR } from '@/constants/status'
+import { NEW_PASSWORD_RULES, PASSWORD_PLACEHOLDER } from '@/constants/validation'
+import { useAsyncAction } from '@/hooks/useAsyncAction'
+import { usePagedRequest } from '@/hooks/usePagedRequest'
 import { displayName, fileUrl, formatDateTime } from '@/utils'
 
 const { Title, Text } = Typography
 
-const STATUS_COLOR: Record<string, string> = { ACTIVE: 'green', INACTIVE: 'default', LOCKED: 'red' }
-
 export default function UserManagePage() {
-  const [data, setData] = useState<PageResponse<UserProfileDTO> | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [page, setPage] = useState(0)
   const [keyword, setKeyword] = useState('')
 
   const [detail, setDetail] = useState<UserDetailDTO | null>(null)
-  const [detailLoading, setDetailLoading] = useState(false)
   const [editing, setEditing] = useState<UserProfileDTO | null>(null)
   const [resetTarget, setResetTarget] = useState<UserProfileDTO | null>(null)
-  const [saving, setSaving] = useState(false)
   const [editForm] = Form.useForm<UserUpdateRequest>()
   const [pwdForm] = Form.useForm<UserPasswordChangeRequest>()
 
-  const load = useCallback(async () => {
-    setLoading(true)
-    try {
-      setData(
-        keyword
-          ? await searchUsers(keyword, { page, size: 10 })
-          : await getAllUsers({ page, size: 10, sortBy: 'createdAt', sortDirection: 'desc' }),
-      )
-    } finally {
-      setLoading(false)
-    }
-  }, [page, keyword])
+  const { data, loading, page, setPage, reload } = usePagedRequest<UserProfileDTO>(
+    (current, size) =>
+      keyword
+        ? searchUsers(keyword, { page: current, size })
+        : getAllUsers({ page: current, size, sortBy: 'createdAt', sortDirection: 'desc' }),
+    { pageSize: 10, deps: [keyword] },
+  )
 
-  useEffect(() => { void load() }, [load])
+  const { run } = useAsyncAction((err) =>
+    message.error(err instanceof ApiError ? err.message : '操作失败'),
+  )
+  const { loading: detailLoading, run: runDetail } = useAsyncAction((err) =>
+    message.error(err instanceof ApiError ? err.message : '详情加载失败'),
+  )
+  const { loading: saving, run: runSave } = useAsyncAction((err) => {
+    if (err instanceof ApiError) message.error(err.message)
+  })
 
   const act = async (fn: () => Promise<unknown>, success: string) => {
-    try {
+    const ok = await run(async () => {
       await fn()
-      message.success(success)
-      void load()
-      if (detail?.id) {
-        const fresh = await getUserDetail(detail.id)
-        setDetail(fresh)
-      }
-    } catch (err) {
-      message.error(err instanceof ApiError ? err.message : '操作失败')
+      return true
+    })
+    if (!ok) return
+    message.success(success)
+    reload()
+    if (detail?.id) {
+      await run(async () => {
+        setDetail(await getUserDetail(detail.id!))
+        return true
+      })
     }
   }
 
   const openDetail = async (record: UserProfileDTO) => {
-    setDetailLoading(true)
     setDetail({ ...record } as UserDetailDTO)
-    try {
-      setDetail(await getUserDetail(record.id!))
-    } catch (err) {
-      message.error(err instanceof ApiError ? err.message : '详情加载失败')
-    } finally {
-      setDetailLoading(false)
-    }
+    const fresh = await runDetail(() => getUserDetail(record.id!))
+    if (fresh) setDetail(fresh)
   }
 
   const openEdit = (record: UserProfileDTO) => {
@@ -112,32 +107,26 @@ export default function UserManagePage() {
 
   const submitEdit = async () => {
     const values = await editForm.validateFields()
-    setSaving(true)
-    try {
+    const ok = await runSave(async () => {
       await updateUser(editing!.id!, values)
-      message.success('用户资料已更新')
-      setEditing(null)
-      void load()
-    } catch (err) {
-      if (err instanceof ApiError) message.error(err.message)
-    } finally {
-      setSaving(false)
-    }
+      return true
+    })
+    if (!ok) return
+    message.success('用户资料已更新')
+    setEditing(null)
+    reload()
   }
 
   const submitResetPwd = async () => {
     const values = await pwdForm.validateFields()
-    setSaving(true)
-    try {
+    const ok = await runSave(async () => {
       await changeUserPassword(resetTarget!.id!, values)
-      message.success('密码已重置')
-      setResetTarget(null)
-      pwdForm.resetFields()
-    } catch (err) {
-      if (err instanceof ApiError) message.error(err.message)
-    } finally {
-      setSaving(false)
-    }
+      return true
+    })
+    if (!ok) return
+    message.success('密码已重置')
+    setResetTarget(null)
+    pwdForm.resetFields()
   }
 
   const columns: TableProps<UserProfileDTO>['columns'] = [
@@ -215,7 +204,7 @@ export default function UserManagePage() {
               <div>
                 <Title level={5} style={{ margin: 0 }}>{displayName(detail.displayName, detail.username)}</Title>
                 <Space size={8}>
-                  <Tag color={STATUS_COLOR[detail.status ?? ''] ?? 'default'}>{detail.status}</Tag>
+                  <Tag color={USER_STATUS_COLOR[detail.status ?? ''] ?? 'default'}>{detail.status}</Tag>
                   <Tag color="orange">{detail.role}</Tag>
                 </Space>
               </div>
@@ -288,13 +277,9 @@ export default function UserManagePage() {
           <Form.Item
             name="newPassword"
             label="用户新密码"
-            rules={[
-              { required: true, message: '请输入新密码' },
-              { min: 8, max: 20, message: '密码长度 8-20 位' },
-              { pattern: /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).+$/, message: '需包含大小写字母、数字和特殊字符' },
-            ]}
+            rules={NEW_PASSWORD_RULES}
           >
-            <Input.Password placeholder="8-20 位，含大小写/数字/特殊字符" />
+            <Input.Password placeholder={PASSWORD_PLACEHOLDER} />
           </Form.Item>
         </Form>
       </Modal>

@@ -30,7 +30,7 @@ import static org.mockito.Mockito.*;
 
 @DataJpaTest
 @ActiveProfiles("test")
-@Import({ArticleService.class, CategoryService.class, TagService.class, AuthorizationGuard.class,
+@Import({ArticleService.class, ArticleDeletionService.class, CommentService.class, CategoryService.class, TagService.class, AuthorizationGuard.class,
         ArticleListAssembler.class, ArticleSearchService.class, csulzc.My_Personal_Blogger.config.ElasticsearchProperties.class})
 @DisplayName("ArticleService 测试")
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)

@@ -14,6 +14,10 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -130,10 +134,7 @@ public class UserController {
     @Operation(summary = "获取用户详情", description = "通过用户ID获取用户详情")
     @GetMapping("/{userId}")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<Result<UserDetailDTO>> getUserDetail(@PathVariable Long userId) {
-        if (userId == null || userId <= 0) {
-            throw new IllegalArgumentException("用户ID无效");
-        }
+    public ResponseEntity<Result<UserDetailDTO>> getUserDetail(@PathVariable @Positive(message = "用户ID无效") Long userId) {
         UserDetailDTO user = userService.getUserDetail(userId, currentUserResolver.requireCurrentUser());
         return ResponseEntity.ok(Result.success(user));
     }
@@ -156,10 +157,8 @@ public class UserController {
      */
     @GetMapping("/username/{username}")
     @Operation(summary = "获取用户公开资料", description = "通过用户名获取用户公开资料（不含邮箱等隐私字段）")
-    public ResponseEntity<Result<UserProfileDTO>> getUserDetailByUsername(@PathVariable String username) {
-        if (username == null || username.trim().isEmpty()) {
-            throw new IllegalArgumentException("用户名不能为空");
-        }
+    public ResponseEntity<Result<UserProfileDTO>> getUserDetailByUsername(
+            @PathVariable @NotBlank(message = "用户名不能为空") String username) {
         UserProfileDTO user = userService.getUserProfileByUsername(username);
         return ResponseEntity.ok(Result.success(user));
     }
@@ -169,10 +168,7 @@ public class UserController {
      */
     @Operation(summary = "获取用户公开资料", description = "通过用户ID获取用户公开资料")
     @GetMapping("/{userId}/profile")
-    public ResponseEntity<Result<UserProfileDTO>> getUserProfile(@PathVariable Long userId) {
-        if (userId == null || userId <= 0) {
-            throw new IllegalArgumentException("用户ID无效");
-        }
+    public ResponseEntity<Result<UserProfileDTO>> getUserProfile(@PathVariable @Positive(message = "用户ID无效") Long userId) {
         UserProfileDTO profile = userService.getUserProfile(userId);
         return ResponseEntity.ok(Result.success(profile));
     }
@@ -184,11 +180,8 @@ public class UserController {
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "更新用户信息", description = "通过用户ID更新用户信息")
     public ResponseEntity<Result<UserDetailDTO>> updateUser(
-            @PathVariable Long userId,
+            @PathVariable @Positive(message = "用户ID无效") Long userId,
             @Valid @RequestBody UserUpdateRequest request) {
-        if (userId == null || userId <= 0) {
-            throw new IllegalArgumentException("用户ID无效");
-        }
         UserDetailDTO user = userService.updateUser(
                 userId, request, currentUserResolver.requireCurrentUser());
         return ResponseEntity.ok(Result.success(user, "更新成功"));
@@ -213,11 +206,8 @@ public class UserController {
     @PostMapping("/{userId}/change-password")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Result<Void>> changePassword(
-            @PathVariable Long userId,
+            @PathVariable @Positive(message = "用户ID无效") Long userId,
             @Valid @RequestBody UserPasswordChangeRequest request) {
-        if (userId == null || userId <= 0) {
-            throw new IllegalArgumentException("用户ID无效");
-        }
         userService.changePassword(
                 userId, request.getOldPassword(), request.getNewPassword(),
                 currentUserResolver.requireCurrentUser());
@@ -240,10 +230,8 @@ public class UserController {
     @GetMapping("/{userId}/activity")
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "获取用户活动统计", description = "通过用户ID获取用户活动统计")
-    public ResponseEntity<Result<UserActivityDTO>> getUserActivity(@PathVariable Long userId) {
-        if (userId == null || userId <= 0) {
-            throw new IllegalArgumentException("用户ID无效");
-        }
+    public ResponseEntity<Result<UserActivityDTO>> getUserActivity(
+            @PathVariable @Positive(message = "用户ID无效") Long userId) {
         UserActivityDTO activity = userService.getUserActivity(userId);
         return ResponseEntity.ok(Result.success(activity));
     }
@@ -258,15 +246,10 @@ public class UserController {
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "获取所有用户", description = "分页获取所有用户")
     public ResponseEntity<Result<PageResponseDTO<UserProfileDTO>>> getAllUsers(
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(defaultValue = "0") @Min(value = 0, message = "页码不能为负数") int page,
+            @RequestParam(defaultValue = "10") @Min(value = 1, message = "每页大小必须在1-100之间")
+            @Max(value = 100, message = "每页大小必须在1-100之间") int size,
             @RequestParam(defaultValue = "createdAt") String sortBy) {
-        if (page < 0) {
-            throw new IllegalArgumentException("页码不能为负数");
-        }
-        if (size <= 0 || size > 100) {
-            throw new IllegalArgumentException("每页大小必须在1-100之间");
-        }
         PageResponseDTO<UserProfileDTO> users = userService.getAllUsers(page, size, sortBy);
         return ResponseEntity.ok(Result.success(users));
     }
@@ -280,18 +263,10 @@ public class UserController {
     @GetMapping("/search")
     @Operation(summary = "搜索用户", description = "通过关键词搜索用户")
     public ResponseEntity<Result<PageResponseDTO<UserProfileDTO>>> searchUsers(
-            @RequestParam String keyword,
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size) {
-        if (keyword == null || keyword.trim().isEmpty()) {
-            throw new IllegalArgumentException("搜索关键词不能为空");
-        }
-        if (page < 0) {
-            throw new IllegalArgumentException("页码不能为负数");
-        }
-        if (size <= 0 || size > 100) {
-            throw new IllegalArgumentException("每页大小必须在1-100之间");
-        }
+            @RequestParam @NotBlank(message = "搜索关键词不能为空") String keyword,
+            @RequestParam(defaultValue = "0") @Min(value = 0, message = "页码不能为负数") int page,
+            @RequestParam(defaultValue = "10") @Min(value = 1, message = "每页大小必须在1-100之间")
+            @Max(value = 100, message = "每页大小必须在1-100之间") int size) {
         PageResponseDTO<UserProfileDTO> users = userService.searchUsers(keyword, page, size);
         return ResponseEntity.ok(Result.success(users));
     }
@@ -302,10 +277,7 @@ public class UserController {
     @PostMapping("/{userId}/activate")
     @Operation(summary = "启用用户", description = "通过用户ID启用用户")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<Result<Void>> activateUser(@PathVariable Long userId) {
-        if (userId == null || userId <= 0) {
-            throw new IllegalArgumentException("用户ID无效");
-        }
+    public ResponseEntity<Result<Void>> activateUser(@PathVariable @Positive(message = "用户ID无效") Long userId) {
         userService.activateUser(userId, currentUserResolver.requireCurrentUser());
         return ResponseEntity.ok(Result.success(null, "用户已启用"));
     }
@@ -316,10 +288,7 @@ public class UserController {
     @PostMapping("/{userId}/deactivate")
     @Operation(summary = "禁用用户", description = "通过用户ID禁用用户")
     @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<Result<Void>> deactivateUser(@PathVariable Long userId) {
-        if (userId == null || userId <= 0) {
-            throw new IllegalArgumentException("用户ID无效");
-        }
+    public ResponseEntity<Result<Void>> deactivateUser(@PathVariable @Positive(message = "用户ID无效") Long userId) {
         userService.deactivateUser(userId, currentUserResolver.requireCurrentUser());
         return ResponseEntity.ok(Result.success(null, "用户已禁用"));
     }
@@ -330,10 +299,7 @@ public class UserController {
     @PostMapping("/{userId}/lock")
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "锁定用户", description = "通过用户ID锁定用户")
-    public ResponseEntity<Result<Void>> lockUser(@PathVariable Long userId) {
-        if (userId == null || userId <= 0) {
-            throw new IllegalArgumentException("用户ID无效");
-        }
+    public ResponseEntity<Result<Void>> lockUser(@PathVariable @Positive(message = "用户ID无效") Long userId) {
         userService.lockUser(userId, currentUserResolver.requireCurrentUser());
         return ResponseEntity.ok(Result.success(null, "用户已锁定"));
     }
@@ -344,10 +310,7 @@ public class UserController {
     @PostMapping("/{userId}/unlock")
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "解锁用户", description = "通过用户ID解锁用户")
-    public ResponseEntity<Result<Void>> unlockUser(@PathVariable Long userId) {
-        if (userId == null || userId <= 0) {
-            throw new IllegalArgumentException("用户ID无效");
-        }
+    public ResponseEntity<Result<Void>> unlockUser(@PathVariable @Positive(message = "用户ID无效") Long userId) {
         userService.unlockUser(userId, currentUserResolver.requireCurrentUser());
         return ResponseEntity.ok(Result.success(null, "用户已解锁"));
     }
@@ -359,11 +322,8 @@ public class UserController {
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(summary = "删除用户", description = "通过用户ID删除用户")
     public ResponseEntity<Result<Void>> deleteUser(
-            @PathVariable Long userId,
+            @PathVariable @Positive(message = "用户ID无效") Long userId,
             @RequestParam(defaultValue = "true") boolean softDelete) {
-        if (userId == null || userId <= 0) {
-            throw new IllegalArgumentException("用户ID无效");
-        }
         userService.deleteUser(userId, softDelete, currentUserResolver.requireCurrentUser());
         return ResponseEntity.ok(Result.success(null, softDelete ? "用户已禁用" : "用户已删除"));
     }
@@ -397,10 +357,9 @@ public class UserController {
     @GetMapping("/stats/recently-active")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Result<List<UserActivityDTO>>> getRecentlyActiveUsers(
-            @RequestParam(defaultValue = "10") int limit) {
-        if (limit <= 0 || limit > 50) {
-            throw new IllegalArgumentException("限制数量必须在1-50之间");
-        }
+            @RequestParam(defaultValue = "10")
+            @Min(value = 1, message = "限制数量必须在1-50之间")
+            @Max(value = 50, message = "限制数量必须在1-50之间") int limit) {
         List<UserActivityDTO> users = userService.getRecentlyActiveUsers(limit);
         return ResponseEntity.ok(Result.success(users));
     }
