@@ -9,6 +9,8 @@ export type ArticleStatus = (typeof ARTICLE_STATUS)[number]
 /** 文章列表项 */
 export interface ArticleListItemDTO {
   id?: number
+  /** 对外公开标识（地址栏/分享使用） */
+  publicId?: string
   createdAt?: string
   updatedAt?: string
   title?: string
@@ -26,6 +28,8 @@ export interface ArticleListItemDTO {
 /** 文章详情（含正文、标签与交互状态） */
 export interface ArticleDetailDTO {
   id?: number
+  /** 对外公开标识（地址栏/分享使用） */
+  publicId?: string
   createdAt?: string
   updatedAt?: string
   title?: string

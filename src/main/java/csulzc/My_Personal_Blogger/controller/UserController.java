@@ -174,6 +174,17 @@ public class UserController {
     }
 
     /**
+     * 按对外公开标识获取用户公开资料（地址栏访问使用）
+     */
+    @Operation(summary = "按公开标识获取用户公开资料", description = "地址栏使用 publicId 而非自增 ID")
+    @GetMapping("/public/{publicId}/profile")
+    public ResponseEntity<Result<UserProfileDTO>> getUserProfileByPublicId(
+            @PathVariable @NotBlank(message = "用户标识无效") String publicId) {
+        UserProfileDTO profile = userService.getUserProfileByPublicId(publicId);
+        return ResponseEntity.ok(Result.success(profile));
+    }
+
+    /**
      * 更新用户信息
      */
     @PutMapping("/{userId}")

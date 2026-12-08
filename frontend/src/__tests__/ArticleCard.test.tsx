@@ -67,11 +67,16 @@ describe('ArticleCard', () => {
     expect(screen.getByRole('img', { name: '带封面' })).toHaveAttribute('src', '/api/uploads/cover.png')
   })
 
-  it('标题与作者链接指向正确路由', () => {
-    renderCard({ id: 6, title: '链接测试', author: { id: 66, username: 'u', displayName: '作者A' } })
+  it('标题与作者链接指向 publicId 路由', () => {
+    renderCard({
+      id: 6,
+      publicId: 'pub-article-6',
+      title: '链接测试',
+      author: { id: 66, publicId: 'pub-user-66', username: 'u', displayName: '作者A' },
+    })
 
-    expect(screen.getByRole('link', { name: '链接测试' })).toHaveAttribute('href', '/articles/6')
-    expect(screen.getByRole('link', { name: '作者A' })).toHaveAttribute('href', '/u/66')
+    expect(screen.getByRole('link', { name: '链接测试' })).toHaveAttribute('href', '/articles/pub-article-6')
+    expect(screen.getByRole('link', { name: '作者A' })).toHaveAttribute('href', '/u/pub-user-66')
   })
 
   it('无作者信息时不渲染作者行', () => {

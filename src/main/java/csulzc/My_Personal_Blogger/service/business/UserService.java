@@ -164,6 +164,15 @@ public class UserService {
         return convertToProfileDTO(user);
     }
 
+    /**
+     * 获取用户公开资料（通过对外公开标识，地址栏访问使用）
+     */
+    public UserProfileDTO getUserProfileByPublicId(String publicId) {
+        User user = userRepository.findByPublicId(publicId)
+                .orElseThrow(() -> new EntityNotFoundException("用户不存在"));
+        return convertToProfileDTO(user);
+    }
+
     // ==================== 用户信息更新 ====================
 
     /**

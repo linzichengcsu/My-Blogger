@@ -24,7 +24,7 @@ import type { UploadProps } from 'antd'
 import { UploadOutlined } from '@ant-design/icons'
 import { useNavigate, useParams } from 'react-router-dom'
 import MarkdownView from '@/components/MarkdownView'
-import { createArticle, getAllTags, getArticleById, getMyCategories, updateArticle, uploadFile } from '@/api'
+import { createArticle, getAllTags, getArticleByPublicId, getMyCategories, updateArticle, uploadFile } from '@/api'
 import { ApiError } from '@/api/request'
 import type { ArticleCreateRequest, ArticleStatus, TagDTO } from '@/types'
 import { ROUTES } from '@/constants/routes'
@@ -38,11 +38,12 @@ type ArticleForm = Omit<ArticleCreateRequest, 'status'> & { status: ArticleStatu
 type UploadRequestOption = Parameters<NonNullable<UploadProps['customRequest']>>[0]
 
 export default function WritePage() {
-  const { id } = useParams<{ id: string }>()
-  const articleId = id ? Number(id) : null
-  const isEdit = Boolean(articleId)
+  const { id: articlePublicId } = useParams<{ id: string }>()
+  // /edit/:id 中携带的是后端签发的 publicId（非自增 ID）
+  const isEdit = Boolean(articlePublicId)
   const navigate = useNavigate()
   const [form] = Form.useForm<ArticleForm>()
+  const [articleId, setArticleId] = useState<number | null>(null)
   const [loading, setLoading] = useState(isEdit)
   const [coverImage, setCoverImage] = useState<string>()
   const content = Form.useWatch('content', form)
@@ -61,9 +62,10 @@ export default function WritePage() {
   )
 
   useEffect(() => {
-    if (!articleId) return
-    getArticleById(articleId)
+    if (!articlePublicId) return
+    getArticleByPublicId(articlePublicId)
       .then((a) => {
+        setArticleId(a.id ?? null)
         setCoverImage(a.coverImage ?? undefined)
         form.setFieldsValue({
           title: a.title ?? '',
@@ -77,7 +79,7 @@ export default function WritePage() {
       })
       .catch(() => message.error('文章加载失败'))
       .finally(() => setLoading(false))
-  }, [articleId, form])
+  }, [articlePublicId, form])
 
   const categoryOptions = useMemo(() => categories.map((c) => ({ label: c.name ?? '', value: c.id! })), [categories])
   const tagOptions = useMemo(() => allTags.map((t) => ({ label: t.name ?? '', value: t.name ?? '' })), [allTags])
@@ -101,7 +103,7 @@ export default function WritePage() {
     )
     if (!saved) return
     message.success(isEdit ? '文章已更新' : status === 'RELEASE' ? '文章已发布' : '草稿已保存')
-    navigate(ROUTES.article(saved.id!))
+    navigate(ROUTES.article(saved.publicId ?? ''))
   }
 
   if (loading) return <Card><Skeleton active paragraph={{ rows: 8 }} /></Card>

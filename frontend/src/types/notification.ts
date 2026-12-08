@@ -15,6 +15,8 @@ export interface NotificationDTO {
   /** 触发者，系统通知时为 null */
   sender?: UserProfileDTO | null
   articleId?: number | null
+  /** 关联文章的对外公开标识（用于生成不暴露主键的链接） */
+  articlePublicId?: string | null
   commentId?: number | null
   isRead?: boolean
   createdAt?: string

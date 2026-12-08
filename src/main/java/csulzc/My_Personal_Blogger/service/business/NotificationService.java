@@ -6,6 +6,7 @@ import csulzc.My_Personal_Blogger.api.dto.notification.NotificationDTO;
 import csulzc.My_Personal_Blogger.api.dto.user.UserProfileDTO;
 import csulzc.My_Personal_Blogger.domain.entity.Notification;
 import csulzc.My_Personal_Blogger.domain.entity.User;
+import csulzc.My_Personal_Blogger.repository.ArticleRepository;
 import csulzc.My_Personal_Blogger.repository.NotificationRepository;
 import csulzc.My_Personal_Blogger.repository.UserRepository;
 import csulzc.My_Personal_Blogger.security.AuthorizationGuard;
@@ -19,6 +20,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -27,6 +31,7 @@ public class NotificationService {
 
     private final NotificationRepository notificationRepository;
     private final UserRepository userRepository;
+    private final ArticleRepository articleRepository;
     private final AuthorizationGuard authorizationGuard;
 
     /**
@@ -38,8 +43,10 @@ public class NotificationService {
         Page<Notification> notificationPage =
                 notificationRepository.findByReceiverOrderByCreatedAtDesc(receiver, pageable);
 
-        List<NotificationDTO> content = notificationPage.getContent().stream()
-                .map(this::convertToDTO)
+        List<Notification> notifications = notificationPage.getContent();
+        Map<Long, String> articlePublicIds = loadArticlePublicIds(notifications);
+        List<NotificationDTO> content = notifications.stream()
+                .map(n -> convertToDTO(n, articlePublicIds.get(n.getArticleId())))
                 .toList();
 
         return PageResponseDTO.<NotificationDTO>builder()
@@ -116,7 +123,23 @@ public class NotificationService {
                 .orElseThrow(() -> new EntityNotFoundException("用户不存在"));
     }
 
-    private NotificationDTO convertToDTO(Notification n) {
+    /**
+     * 批量加载通知关联文章的对外公开标识，避免逐条查询。
+     */
+    private Map<Long, String> loadArticlePublicIds(List<Notification> notifications) {
+        List<Long> articleIds = notifications.stream()
+                .map(Notification::getArticleId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        if (articleIds.isEmpty()) {
+            return Map.of();
+        }
+        return articleRepository.findPublicIdsByIds(articleIds).stream()
+                .collect(Collectors.toMap(row -> (Long) row[0], row -> (String) row[1]));
+    }
+
+    private NotificationDTO convertToDTO(Notification n, String articlePublicId) {
         UserProfileDTO senderDTO = UserProfileMapper.toProfile(n.getSender());
 
         return NotificationDTO.builder()
@@ -126,6 +149,7 @@ public class NotificationService {
                 .content(n.getContent())
                 .sender(senderDTO)
                 .articleId(n.getArticleId())
+                .articlePublicId(articlePublicId)
                 .commentId(n.getCommentId())
                 .isRead(n.getIsRead())
                 .createdAt(n.getCreatedAt())

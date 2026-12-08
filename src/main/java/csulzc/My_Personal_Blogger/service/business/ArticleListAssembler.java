@@ -154,6 +154,7 @@ public class ArticleListAssembler {
                                                     Set<Category> categories, List<String> tags) {
         return ArticleListItemDTO.builder()
                 .id(article.getId())
+                .publicId(article.getPublicId())
                 .title(article.getTitle())
                 .summary(article.getSummary())
                 .coverImage(article.getCoverImage())

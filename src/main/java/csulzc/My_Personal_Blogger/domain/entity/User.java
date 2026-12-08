@@ -1,5 +1,6 @@
 package csulzc.My_Personal_Blogger.domain.entity;
 
+import csulzc.My_Personal_Blogger.domain.PublicIdGenerator;
 import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.SuperBuilder;
@@ -37,6 +38,10 @@ public class User extends BaseEntity
 
     @Column(nullable = false, unique = true)
     private String email;
+
+    /** 对外公开标识：地址栏/分享使用，避免暴露自增主键 */
+    @Column(name = "public_id", nullable = false, unique = true, length = 32, updatable = false)
+    private String publicId;
 
     private String displayName;
 
@@ -77,6 +82,13 @@ public class User extends BaseEntity
     private List<Comment> comments = new ArrayList<>();
 
     // 辅助方法
+
+    @PrePersist
+    protected void ensurePublicId() {
+        if (publicId == null || publicId.isBlank()) {
+            publicId = PublicIdGenerator.generate();
+        }
+    }
 
     public void addArticle(Article article)
     {

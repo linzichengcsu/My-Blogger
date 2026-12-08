@@ -23,6 +23,11 @@ export function getArticleById(articleId: number): Promise<ArticleDetailDTO> {
   return http.get<ArticleDetailDTO>(`/articles/${articleId}`)
 }
 
+/** 按公开标识获取文章详情（公开；地址栏使用 publicId，不暴露自增 ID） */
+export function getArticleByPublicId(publicId: string): Promise<ArticleDetailDTO> {
+  return http.get<ArticleDetailDTO>(`/articles/public/${encodeURIComponent(publicId)}`)
+}
+
 /** 创建文章（需登录，当前用户为作者） */
 export function createArticle(data: ArticleCreateRequest): Promise<ArticleDetailDTO> {
   return http.post<ArticleDetailDTO>('/articles', data)

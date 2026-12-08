@@ -231,6 +231,15 @@ public class ArticleService {
     }
 
     /**
+     * 根据对外公开标识获取文章详情（地址栏访问，避免暴露自增 ID）
+     */
+    public ArticleDetailDTO getArticleByPublicId(String publicId) {
+        Article article = articleRepository.findDetailByPublicId(publicId)
+                .orElseThrow(() -> new EntityNotFoundException("文章不存在"));
+        return convertToDetailDTO(article);
+    }
+
+    /**
      * 获取文章列表（分页，公开列表只返回已发布文章）
      */
     @Cacheable(cacheNames = "article:list", key = "#pageable", sync = true)
@@ -410,6 +419,7 @@ public class ArticleService {
     private ArticleDetailDTO convertToDetailDTO(Article article) {
         return ArticleDetailDTO.builder()
                 .id(article.getId())
+                .publicId(article.getPublicId())
                 .createdAt(article.getCreatedAt())
                 .updatedAt(article.getUpdatedAt())
                 .title(article.getTitle())

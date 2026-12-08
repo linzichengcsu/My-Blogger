@@ -83,9 +83,9 @@ describe('ROUTES 路由常量', () => {
     expect(ROUTES.adminUsers).toBe('/admin/users')
   })
 
-  it('动态路径正确拼接', () => {
-    expect(ROUTES.article(12)).toBe('/articles/12')
-    expect(ROUTES.user('abc')).toBe('/u/abc')
-    expect(ROUTES.edit(7)).toBe('/edit/7')
+  it('动态路径使用 publicId 拼接', () => {
+    expect(ROUTES.article('a1b2c3')).toBe('/articles/a1b2c3')
+    expect(ROUTES.user('u9x8y7')).toBe('/u/u9x8y7')
+    expect(ROUTES.edit('e5f6g7')).toBe('/edit/e5f6g7')
   })
 })

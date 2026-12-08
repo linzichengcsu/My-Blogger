@@ -33,7 +33,7 @@ import MarkdownView from '@/components/MarkdownView'
 import {
   createComment,
   deleteComment,
-  getArticleById,
+  getArticleByPublicId,
   getCommentReplies,
   likeArticle,
   viewArticle,
@@ -122,7 +122,7 @@ function CommentItem({
 
   return (
     <div style={{ display: 'flex', gap: 12, padding: '14px 0' }}>
-      <Link to={ROUTES.user(comment.commenter?.id ?? '')}>
+      <Link to={ROUTES.user(comment.commenter?.publicId ?? '')}>
         <Avatar src={fileUrl(comment.commenter?.avatar)}>
           {displayName(comment.commenter?.displayName, comment.commenter?.username).slice(0, 1)}
         </Avatar>
@@ -184,8 +184,7 @@ function CommentItem({
 /* ---------------- 文章详情页 ---------------- */
 
 export default function ArticleDetailPage() {
-  const { id } = useParams<{ id: string }>()
-  const articleId = Number(id)
+  const { id: articlePublicId } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const isLoggedIn = useAuthStore((s) => s.isLoggedIn)
   const user = useAuthStore((s) => s.user)
@@ -196,15 +195,20 @@ export default function ArticleDetailPage() {
   const [articlePatch, setArticlePatch] = useState<Partial<Pick<ArticleDetailDTO, 'isLiked' | 'likeCount'>> | null>(null)
   const [commentText, setCommentText] = useState('')
 
-  const { data: loadedArticle, loading } = useAsyncData(() => getArticleById(articleId), [articleId])
+  const { data: loadedArticle, loading } = useAsyncData(
+    () => (articlePublicId ? getArticleByPublicId(articlePublicId) : Promise.resolve(null)),
+    [articlePublicId],
+  )
   const article = loadedArticle ? { ...loadedArticle, ...(articlePatch ?? {}) } : null
+  // 页内接口（评论/点赞/浏览）仍按自增 ID 调用，ID 来自公开标识解析出的详情
+  const articleId = article?.id ?? 0
 
   const {
     data: comments,
     page: commentPage,
     setPage: setCommentPage,
     reload: reloadComments,
-  } = useTopLevelComments(articleId, isLoggedIn)
+  } = useTopLevelComments(articleId, isLoggedIn && articleId > 0)
 
   const { loading: sending, run: runSendComment } = useAsyncAction((err) =>
     message.error(err instanceof ApiError ? err.message : '评论失败'),
@@ -216,17 +220,17 @@ export default function ArticleDetailPage() {
   // 切换文章时清空本地点赞补丁
   useEffect(() => {
     setArticlePatch(null)
-  }, [articleId])
+  }, [articlePublicId])
 
   // 记录浏览（接口要求登录，失败静默）
   useEffect(() => {
-    if (isLoggedIn) viewArticle(articleId).catch(() => undefined)
+    if (isLoggedIn && articleId > 0) viewArticle(articleId).catch(() => undefined)
   }, [articleId, isLoggedIn])
 
   const onLike = async () => {
     if (!isLoggedIn) {
       message.warning('请先登录后再点赞')
-      navigate(ROUTES.login, { state: { from: ROUTES.article(articleId) } })
+      navigate(ROUTES.login, { state: { from: ROUTES.article(articlePublicId ?? '') } })
       return
     }
     await runLike(async () => {
@@ -289,7 +293,7 @@ export default function ArticleDetailPage() {
                     <Paragraph type="secondary" style={{ marginBottom: 0, fontSize: 13 }}>
                       {article.author.bio || '这个人很神秘，什么都没有留下'}
                     </Paragraph>
-                    <Link to={ROUTES.user(article.author.id ?? '')}>
+                    <Link to={ROUTES.user(article.author.publicId ?? '')}>
                       <Button size="small" type="primary" block>查看主页</Button>
                     </Link>
                   </Space>
@@ -341,7 +345,7 @@ export default function ArticleDetailPage() {
             type="warning"
             showIcon
             message="登录后即可查看和发表评论"
-            action={<Button type="primary" size="small" onClick={() => navigate(ROUTES.login, { state: { from: ROUTES.article(articleId) } })}>去登录</Button>}
+            action={<Button type="primary" size="small" onClick={() => navigate(ROUTES.login, { state: { from: ROUTES.article(articlePublicId ?? '') } })}>去登录</Button>}
           />
         ) : (
           <>

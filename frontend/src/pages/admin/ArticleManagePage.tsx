@@ -78,7 +78,7 @@ export default function ArticleManagePage() {
     {
       title: '标题',
       dataIndex: 'title',
-      render: (text: string, row) => <Link to={ROUTES.article(row.id ?? '')}>{text}</Link>,
+      render: (text: string, row) => <Link to={ROUTES.article(row.publicId ?? '')}>{text}</Link>,
     },
     {
       title: '作者',
@@ -114,9 +114,10 @@ export default function ArticleManagePage() {
       width: 230,
       render: (_, row) => {
         const id = row.id!
+        const publicId = row.publicId ?? ''
         return (
           <Space size={4}>
-            <Button size="small" icon={<EditOutlined />} onClick={() => navigate(ROUTES.edit(id))}>编辑</Button>
+            <Button size="small" icon={<EditOutlined />} onClick={() => navigate(ROUTES.edit(publicId))}>编辑</Button>
             <Button size="small" type="link" icon={<SendOutlined />} onClick={() => act(() => publishArticle(id), '已发布')}>发布</Button>
             <Button size="small" type="link" icon={<FolderOpenOutlined />} onClick={() => act(() => archiveArticle(id), '已归档')}>归档</Button>
             <Popconfirm title="确认删除该文章？" onConfirm={() => act(() => deleteArticle(id), '已删除')}>

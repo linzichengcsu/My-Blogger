@@ -17,6 +17,7 @@ public final class UserDetailMapper {
     public static UserDetailDTO toDetail(User user, long articleCount, long commentCount) {
         return UserDetailDTO.builder()
                 .id(user.getId())
+                .publicId(user.getPublicId())
                 .username(user.getUsername())
                 .email(user.getEmail())
                 .displayName(user.getDisplayName())

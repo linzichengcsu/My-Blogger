@@ -32,6 +32,7 @@ public final class UserProfileMapper {
         }
         UserProfileDTO dto = new UserProfileDTO();
         dto.setId(user.getId());
+        dto.setPublicId(user.getPublicId());
         dto.setUsername(user.getUsername());
         dto.setDisplayName(user.getDisplayName());
         dto.setAvatar(user.getAvatar());

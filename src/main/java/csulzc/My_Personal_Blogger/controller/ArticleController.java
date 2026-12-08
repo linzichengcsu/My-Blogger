@@ -81,6 +81,14 @@ public class ArticleController {
         return ResponseEntity.ok(Result.success(article));
     }
 
+    @GetMapping("/public/{publicId}")
+    @Operation(summary = "按公开标识获取文章详情", description = "公开访问；地址栏使用 publicId 而非自增 ID")
+    public ResponseEntity<Result<ArticleDetailDTO>> getArticleByPublicId(
+            @PathVariable @NotBlank(message = "文章标识无效") String publicId) {
+        ArticleDetailDTO article = articleService.getArticleByPublicId(publicId);
+        return ResponseEntity.ok(Result.success(article));
+    }
+
     @GetMapping
     @Operation(summary = "获取文章列表", description = "公开访问，支持分页")
     public ResponseEntity<Result<PageResponseDTO<ArticleListItemDTO>>> getArticleList(

@@ -41,7 +41,7 @@ import {
   changeMyPassword,
   deleteArticle,
   getArticlesByAuthor,
-  getUserProfile,
+  getUserProfileByPublicId,
   publishArticle,
   updateMyInfo,
   uploadFile,
@@ -65,19 +65,24 @@ const { Title, Paragraph, Text } = Typography
 
 /* ---------------- 公开用户主页 ---------------- */
 
-function PublicProfile({ userId }: { userId: number }) {
+function PublicProfile({ publicId }: { publicId: string }) {
   const navigate = useNavigate()
   const me = useAuthStore((s) => s.user)
   const [page, setPage] = useState(0)
 
-  // 与原实现一致：资料与文章列表用 Promise.all 同时请求，翻页时两者一起刷新
+  // 先用公开标识取用户资料，再用其中的自增 ID 查文章列表（文章接口仍按 ID 调用）
   const { data, loading } = useAsyncData(
-    () =>
-      Promise.all([
-        getUserProfile(userId),
-        getArticlesByAuthor(userId, { page, size: 8, sortBy: 'createdAt', sortDirection: 'desc' }),
-      ]),
-    [userId, page],
+    async () => {
+      const profile = await getUserProfileByPublicId(publicId)
+      const articles = await getArticlesByAuthor(profile.id!, {
+        page,
+        size: 8,
+        sortBy: 'createdAt',
+        sortDirection: 'desc',
+      })
+      return [profile, articles] as const
+    },
+    [publicId, page],
   )
   const profile = data?.[0] ?? null
   const articles = data?.[1] ?? null
@@ -105,7 +110,7 @@ function PublicProfile({ userId }: { userId: number }) {
           <Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0, fontSize: 12 }}>
             加入于 {formatDate(profile.createdAt)}
           </Paragraph>
-          {me?.id === userId && (
+          {me?.id === profile.id && (
             <Button style={{ marginTop: 16 }} onClick={() => navigate(ROUTES.profile)}>编辑我的资料</Button>
           )}
         </Card>
@@ -312,7 +317,7 @@ function MyArticlesTab({ userId, navigate }: { userId: number; navigate: ReturnT
           <List.Item
             key={article.id}
             actions={[
-              <Button key="edit" size="small" icon={<EditOutlined />} onClick={() => navigate(ROUTES.edit(article.id!))}>编辑</Button>,
+              <Button key="edit" size="small" icon={<EditOutlined />} onClick={() => navigate(ROUTES.edit(article.publicId ?? ''))}>编辑</Button>,
               article.status !== 'RELEASE' && (
                 <Button key="publish" size="small" type="link" icon={<SendOutlined />} onClick={() => act(() => publishArticle(article.id!), '已发布')}>发布</Button>
               ),
@@ -327,7 +332,7 @@ function MyArticlesTab({ userId, navigate }: { userId: number; navigate: ReturnT
             <List.Item.Meta
               title={
                 <Space size={8}>
-                  <a onClick={() => navigate(ROUTES.article(article.id!))}>{article.title}</a>
+                  <a onClick={() => navigate(ROUTES.article(article.publicId ?? ''))}>{article.title}</a>
                   {article.status && (
                     <Tag color={ARTICLE_STATUS_META[article.status]?.color}>{ARTICLE_STATUS_META[article.status]?.label}</Tag>
                   )}
@@ -462,6 +467,7 @@ function MyCategoriesTab() {
 }
 
 export default function ProfilePage() {
-  const { userId } = useParams<{ userId: string }>()
-  return userId ? <PublicProfile userId={Number(userId)} /> : <MyProfile />
+  const { userId: userPublicId } = useParams<{ userId: string }>()
+  // /u/:userId 中携带的是后端签发的 publicId（非自增 ID）
+  return userPublicId ? <PublicProfile publicId={userPublicId} /> : <MyProfile />
 }

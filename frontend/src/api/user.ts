@@ -54,6 +54,11 @@ export function getUserProfile(userId: number): Promise<UserProfileDTO> {
   return http.get<UserProfileDTO>(`/users/${userId}/profile`)
 }
 
+/** 按公开标识获取用户公开资料（公开；地址栏使用 publicId，不暴露自增 ID） */
+export function getUserProfileByPublicId(publicId: string): Promise<UserProfileDTO> {
+  return http.get<UserProfileDTO>(`/users/public/${encodeURIComponent(publicId)}/profile`)
+}
+
 /** 获取用户活动统计（需管理员） */
 export function getUserActivity(userId: number): Promise<UserActivityDTO> {
   return http.get<UserActivityDTO>(`/users/${userId}/activity`)
