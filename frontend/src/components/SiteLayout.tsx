@@ -141,7 +141,7 @@ export default function SiteLayout() {
       </Content>
 
       <Footer style={{ textAlign: 'center', background: 'transparent', color: '#999' }}>
-        My Personal Blogger · React + Ant Design · ©{new Date().getFullYear()}
+        Bard Blogger · React + Ant Design · ©{new Date().getFullYear()}
       </Footer>
     </Layout>
   )
