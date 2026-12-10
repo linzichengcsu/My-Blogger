@@ -85,7 +85,7 @@
 | 中间件     | Flyway、HikariCP、Actuator、Prometheus、ElasticSearch              |
 | 接口文档    | springdoc-openapi 3.1.1（Swagger UI）                            |
 | 前端模板    | React 19 + TypeScript 5.7 + Vite 6 + Zustand                    |
-| 其他      | Lombok、AOP、Actuator、CommonMark、commons-lang3、MinIO SDK 8.6.0 |
+| 其他      | Lombok、AOP、Actuator、CommonMark、commons-lang3、MinIO SDK 8.5.17 |
 | 测试      | JUnit 5、Mockito、AssertJ、Spring Boot Test、Vitest、Testing Library |
 
 ---
