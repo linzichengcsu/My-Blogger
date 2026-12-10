@@ -3,6 +3,8 @@ package csulzc.My_Personal_Blogger.api.response;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.MessageSourceResolvable;
+import org.springframework.core.MethodParameter;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -10,8 +12,10 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.transaction.TransactionTimedOutException;
 import org.springframework.validation.BindException;
 import org.springframework.validation.FieldError;
+import org.springframework.validation.method.ParameterValidationResult;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
@@ -19,7 +23,10 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import jakarta.persistence.EntityNotFoundException;
 import org.springframework.security.access.AccessDeniedException;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 @Slf4j
@@ -69,18 +76,46 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * 控制器方法参数（@PathVariable / @RequestParam）约束校验失败。
+     * 控制器方法参数（@PathVariable / @RequestParam / @Valid @RequestBody）校验失败。
      * Spring Framework 6.1+ 内置方法校验会抛出该异常，必须显式处理为 400，
      * 否则会被兜底的 RuntimeException 处理器转成 500。
+     *
+     * <p>当方法参数上直接声明了约束注解时，方法校验会覆盖参数级校验，
+     * 连 {@code @Valid @RequestBody} 的嵌套约束也走这里。为与
+     * {@link MethodArgumentNotValidException} 保持一致的响应契约，
+     * 请求体字段错误统一返回「参数验证失败」+ 字段错误 map。</p>
      */
     @ExceptionHandler(HandlerMethodValidationException.class)
-    public ResponseEntity<Result<Void>> handleHandlerMethodValidationException(HandlerMethodValidationException e) {
-        String message = e.getParameterValidationResults().stream()
-                .flatMap(result -> result.getResolvableErrors().stream())
-                .map(error -> error.getDefaultMessage())
-                .filter(msg -> msg != null && !msg.isBlank())
-                .findFirst()
-                .orElse("参数验证失败");
+    public ResponseEntity<Result<Map<String, String>>> handleHandlerMethodValidationException(
+            HandlerMethodValidationException e) {
+        Map<String, String> bodyErrors = new LinkedHashMap<>();
+        List<String> parameterMessages = new ArrayList<>();
+
+        for (ParameterValidationResult result : e.getParameterValidationResults()) {
+            MethodParameter methodParameter = result.getMethodParameter();
+            boolean isRequestBody = methodParameter != null
+                    && methodParameter.hasParameterAnnotation(RequestBody.class);
+            for (MessageSourceResolvable resolvable : result.getResolvableErrors()) {
+                String message = resolvable.getDefaultMessage();
+                if (isRequestBody) {
+                    String field = resolvable instanceof FieldError fieldError
+                            ? fieldError.getField()
+                            : (methodParameter.getParameterName() != null
+                                    ? methodParameter.getParameterName() : "body");
+                    bodyErrors.put(field, message);
+                } else if (message != null && !message.isBlank()) {
+                    parameterMessages.add(message);
+                }
+            }
+        }
+
+        if (!bodyErrors.isEmpty()) {
+            log.warn("参数验证失败: {}", bodyErrors);
+            return ResponseEntity.badRequest()
+                    .body(Result.error(400, "参数验证失败", bodyErrors));
+        }
+
+        String message = parameterMessages.stream().findFirst().orElse("参数验证失败");
         log.warn("参数验证失败: {}", message);
         return ResponseEntity.badRequest()
                 .body(Result.error(400, message));
