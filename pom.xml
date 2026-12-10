@@ -99,7 +99,23 @@
         <dependency>
             <groupId>io.minio</groupId>
             <artifactId>minio</artifactId>
-            <version>8.5.17</version>
+            <version>8.6.0</version>
+            <exclusions>
+                <!-- MinIO 8.6.0 起依赖 OkHttp 5.x；而 com.squareup.okhttp3:okhttp
+                     是 Kotlin Multiplatform 的根构件（jar 为空，真实类在 okhttp-jvm），
+                     Maven 不识别 Gradle Module Metadata，不排除会拉到空 jar，
+                     导致编译期报 cannot access okhttp3.HttpUrl。此处排除后显式引入 JVM 变体。 -->
+                <exclusion>
+                    <groupId>com.squareup.okhttp3</groupId>
+                    <artifactId>okhttp</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <!-- OkHttp JVM 变体：版本需与 MinIO 8.6.0 声明的 okhttp 5.1.0 保持一致 -->
+        <dependency>
+            <groupId>com.squareup.okhttp3</groupId>
+            <artifactId>okhttp-jvm</artifactId>
+            <version>5.1.0</version>
         </dependency>
 
 		<!-- 开发工具 -->
