@@ -28,6 +28,7 @@ on:
       - "pom.xml"
       - "mvnw"
       - ".mvn/**"
+      - "test-services/**"
       - ".github/workflows/backend-test.yml"
   pull_request:
     branches:
@@ -38,12 +39,18 @@ on:
       - "pom.xml"
       - "mvnw"
       - ".mvn/**"
+      - "test-services/**"
       - ".github/workflows/backend-test.yml"
 
 jobs:
   backend-test:
     name: Maven Test (JDK 21)
     runs-on: ubuntu-latest
+    # CI 侧布尔开关：默认运行 MRSQLGen 蜕变测试。
+    # 如需整体关闭，在仓库 Settings → Secrets and variables → Actions → Variables
+    # 中新建变量 RUN_MRSQLGEN_TEST=false 即可（无需改代码）。
+    env:
+      MRSQLGEN_ENABLED: ${{ vars.RUN_MRSQLGEN_TEST == 'false' && 'false' || 'true' }}
     outputs:
       fallback_full: ${{ steps.detect.outputs.fallback_full }}
       test_classes: ${{ steps.detect.outputs.test_classes }}
@@ -262,6 +269,27 @@ jobs:
         if: steps.detect.outputs.skip_test == 'true'
         shell: bash
         run: echo "::info::No relevant changes — tests skipped"
+
+      # ── MRSQLGen 蜕变测试微服务（论文汇报 P7 引子）──────────────
+      # 由 CI 侧布尔开关 env.MRSQLGEN_ENABLED 独立控制是否运行。
+      # 微服务仅用 Python 标准库，无需 pip install；测试通过系统属性强制启用
+      # （覆盖 application-test.yml 中默认的 false）。
+      - name: Set up Python (MRSQLGen)
+        if: env.MRSQLGEN_ENABLED == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run MRSQLGen metamorphic test
+        if: env.MRSQLGEN_ENABLED == 'true'
+        shell: bash
+        run: |
+          echo "::info::Running MRSQLGen metamorphic validation via test microservice"
+          python --version
+          ./mvnw -B -ntp test \
+            -Dtest=MrSqlGenMicroserviceTest \
+            -Dapp.test.mrsqlgen.enabled=true \
+            -DfailIfNoTests=false
 
       - name: Upload test reports
         if: always()

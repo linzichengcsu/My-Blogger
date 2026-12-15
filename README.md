@@ -339,3 +339,4 @@ frontend/src\
 ## 声明
 - 部分Agent Skill脚本来自知名开源库[InterviewGuide](https://github.com/Snailclimb/interview-guide)
 - 前端Component层使用了Ant Design等成熟的开源设计框架，确保了跨平台的用户体验
+- 引入了 MRSQLGen 微服务（FSE 2026 论文[《Validating-LLM-Generated-SQL-Queries-Through-Metamorphic-Prompting》](https://conf.researchr.org/details/fse-2026/fse-2026-research-papers/52/Validating-LLM-Generated-SQL-Queries-Through-Metamorphic-Prompting)的复现），用于生成SQL语句，支持动态参数绑定，确保了SQL语句的安全性和效率

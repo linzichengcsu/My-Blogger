@@ -4,3 +4,13 @@ app:
     enabled: false
   password-reset:
     enabled: true
+  # MRSQLGen 蜕变测试微服务（对应 SOA 论文汇报 P7 的引子）：
+  # 以测试微服务形式校验博客 SQL 的蜕变关系。enabled=false 时 MrSqlGenMicroserviceTest
+  # 整类跳过，不依赖本机 Python；置 true 后会拉起 test-services/mrsqlgen/server.py。
+  # 也可用系统属性覆盖：-Dapp.test.mrsqlgen.enabled=true（CI 即采用此方式）。
+  test:
+    mrsqlgen:
+      enabled: false
+      python: python          # 部分 Linux 环境需改为 python3
+      instances: 6
+      f1-threshold: 0.80

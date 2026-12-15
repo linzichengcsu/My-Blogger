@@ -1,0 +1,4 @@
+# MRSQLGen 测试微服务仅依赖 Python 标准库（sqlite3 / http.server / json 等），
+# 无需 pip install 任何第三方包。
+# 要求：Python >= 3.8（本地实测 3.12；CI 使用 3.12）。
+# 直接运行：python server.py --port 8765

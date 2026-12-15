@@ -46,3 +46,8 @@ frontend/.env.local
 frontend/.env.*.local
 /uploads/
 /deploy/.env
+
+### Python (test-services/mrsqlgen 微服务) ###
+__pycache__/
+*.py[cod]
+*$py.class
