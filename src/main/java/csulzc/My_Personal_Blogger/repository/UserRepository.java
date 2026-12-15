@@ -20,6 +20,9 @@ public interface UserRepository extends BaseRepository<User, Long> {
     // 2. 根据邮箱查询
     Optional<User> findByEmail(String email);
 
+    // 2.1 根据对外公开标识查询（地址栏访问）
+    Optional<User> findByPublicId(String publicId);
+
     // 3. 检查用户名是否存在
     boolean existsByUsername(String username);
 

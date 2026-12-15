@@ -1,8 +1,7 @@
 /**
  * 管理后台接口（看板统计等）。
  * 对应 openapi.yaml：/api/admin/**
- * 注意：该模块接口使用 ApiResponse<T> 包装（success/message/data），
- * request 层已统一解包，此处直接得到业务数据。
+ * 统一使用 Result<T> 包装，request 层已解包，此处直接得到业务数据。
  */
 import { http } from './request'
 import type { DashboardStatsDTO } from '../types/dashboard'

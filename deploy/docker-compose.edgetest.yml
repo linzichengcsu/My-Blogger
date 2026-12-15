@@ -1,0 +1,107 @@
+# ============================================================
+# 边界测试专用运行环境（独立于生产/开发栈）
+# 用途：仅承载 MySQL + Redis + 后端应用，供 edge_test 下的
+#       run-edge-tests.ps1 通过 HTTP 执行输入边界测试。
+#
+# 设计要点：
+#   1. 独立项目名、独立数据库、独立宿主机端口（18080），不污染现有环境；
+#   2. 不挂载持久化卷，每次 down -v 后数据完全清空，测试从无状态开始；
+#   3. 关闭 ES 启动初始化与 ES 健康检查，关闭登录失败限流，
+#      避免外部中间件与 429 干扰输入边界断言；
+#   4. 文件存储使用本地磁盘，不依赖 MinIO；SMTP 留空，测试不会真实发信。
+#
+# 一行启动/测试/清理请使用：
+#   powershell -NoProfile -ExecutionPolicy Bypass -File .\src\test\java\csulzc\My_Personal_Blogger\edge_test\run-edge-tests.ps1
+# ============================================================
+name: personal-blogger-edgetest
+
+services:
+  mysql:
+    image: mysql:9.7
+    restart: "no"
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_general_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: edgetest_root_pwd
+      MYSQL_DATABASE: csulzc_blogdb_edgetest
+      MYSQL_USER: edge_app
+      MYSQL_PASSWORD: edgetest_app_pwd
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 20s
+    networks: [edgenet]
+
+  redis:
+    image: redis:7.4-alpine
+    restart: "no"
+    environment:
+      REDIS_PASSWORD: edgetest_redis_pwd
+    command: >
+      redis-server
+      --requirepass edgetest_redis_pwd
+      --appendonly no
+      --maxmemory 128mb
+      --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 40
+    networks: [edgenet]
+
+  blog:
+    build:
+      context: ..
+      dockerfile: deploy/backend/Dockerfile
+    image: blog-backend:edgetest
+    restart: "no"
+    depends_on:
+      mysql: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      # 容器内网可信，关闭 MySQL TLS；连接独立的 edgetest 数据库
+      SPRING_DATASOURCE_URL: >-
+        jdbc:mysql://mysql:3306/csulzc_blogdb_edgetest?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&useUnicode=true&characterEncoding=utf8&connectTimeout=5000&socketTimeout=30000
+      DB_USERNAME_PROD: edge_app
+      DB_PASSWORD_PROD: edgetest_app_pwd
+      JWT_SECRET_PROD: edgetest-only-jwt-secret-0123456789abcdefghijklmn
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: edgetest_redis_pwd
+      # 边界测试只关心输入校验：关闭 ES 启动初始化与 ES 健康检查
+      APP_SEARCH_ELASTICSEARCH_ENABLED: "false"
+      MANAGEMENT_HEALTH_ELASTICSEARCH_ENABLED: "false"
+      # 关闭登录失败限流，避免负向登录用例累计触发 429 干扰断言
+      APP_LOGIN_PROTECTION_ENABLED: "false"
+      # 本地磁盘存储，避免 MinIO 依赖；SMTP 留空，测试不会真实发信
+      FILE_TYPE: local
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: edgetest_minio
+      MINIO_SECRET_KEY: edgetest_minio_pwd
+      MINIO_BUCKET: blog-edgetest
+      SMTP_HOST: ""
+      SMTP_PORT: "25"
+      SMTP_USERNAME: ""
+      SMTP_PASSWORD: ""
+      SMTP_FROM: "noreply@example.com"
+      SMTP_SSL_ENABLE: "false"
+      SMTP_STARTTLS_ENABLE: "false"
+      JAVA_OPTS: "-Xms256m -Xmx512m -XX:+ExitOnOutOfMemoryError"
+    ports:
+      - "127.0.0.1:18080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 90s
+    networks: [edgenet]
+
+networks:
+  edgenet:
+    driver: bridge

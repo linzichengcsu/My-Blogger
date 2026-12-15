@@ -13,15 +13,6 @@ export interface Result<T> {
   code: number
 }
 
-/** 看板等接口使用的另一种包装 `ApiResponse<T>` */
-export interface ApiResponse<T> {
-  success: boolean
-  message: string
-  data: T | null
-  errorCode?: string
-  timestamp?: string
-}
-
 /** 通用分页响应体（Spring Data Page 序列化） */
 export interface PageResponse<T> {
   content: T[]

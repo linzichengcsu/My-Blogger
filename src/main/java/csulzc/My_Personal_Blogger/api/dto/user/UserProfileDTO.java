@@ -12,6 +12,8 @@ import java.time.Instant;
 @NoArgsConstructor
 public class UserProfileDTO {
     private Long id;
+    /** 对外公开标识（地址栏/分享使用） */
+    private String publicId;
     private String username;
     private String displayName;
     private String avatar;  // 头像URL

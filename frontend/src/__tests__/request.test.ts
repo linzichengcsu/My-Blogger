@@ -80,31 +80,6 @@ describe('响应解包', () => {
     })
   })
 
-  it('ApiResponse 包装成功时返回 data', async () => {
-    mockService.onGet('/admin/dashboard').reply(200, {
-      success: true,
-      message: 'ok',
-      data: { totalUsers: 12 },
-    })
-
-    await expect(http.get('/admin/dashboard')).resolves.toEqual({ totalUsers: 12 })
-  })
-
-  it('ApiResponse 失败时抛出 ApiError 并带 errorCode', async () => {
-    mockService.onGet('/admin/dashboard').reply(200, {
-      success: false,
-      message: '无权限',
-      errorCode: 'FORBIDDEN',
-      data: null,
-    })
-
-    await expect(http.get('/admin/dashboard')).rejects.toMatchObject({
-      name: 'ApiError',
-      message: '无权限',
-      code: 'FORBIDDEN',
-    })
-  })
-
   it('非标准包装（裸数据）原样返回', async () => {
     mockService.onGet('/ping').reply(200, 'pong')
 

@@ -11,12 +11,13 @@
 [![Redis](https://img.shields.io/badge/Redis-7.4-%23ea527f)](https://redis.io/)
 [![ElasticSearch](https://img.shields.io/badge/ElasticSearch-9.4.5-%230057b7)](https://www.elastic.co/cn/)
 [![License](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
-[![Release](https://img.shields.io/badge/release-v1.1.0-green)](https://github.com/linzichengcsu/My-Blogger/releases)
+[![Release](https://img.shields.io/badge/release-v1.1.1-green)](https://github.com/linzichengcsu/My-Blogger/releases)
 [![CI](https://github.com/linzichengcsu/My-Blogger/actions/workflows/backend-test.yml/badge.svg)](https://github.com/linzichengcsu/My-Blogger/actions/workflows/backend-test.yml)
 
-行吟博客 —— 基于 **Spring Boot 4.1.1** 与 **React 19** 构建的博客项目，提供用户认证、文章、分类、评论、文件上传、管理后台等完整博客能力。
+行吟博客 —— 基于 **Spring Boot 4.1.1** 与 **React 19** 构建的博客项目，提供用户认证、评论、文件上传评论、文件上传、管理后台等完整博客能力。目前项目已被收录到[XERJ Corpus Hub](https://hub.xerj.org/corpus/linzichengcsu--my-blogger)，为[XERJ](https://xerj.org/)提供数据支持。
 
-> **当前状态**：✅ v1.1.0 已公开发布，支持生产环境 Docker 部署。
+
+> **当前状态**：✅ v1.1.1 已公开发布，支持生产环境 Docker 部署。
 > **下一步规划**：考察微博、CSDN、掘金等博客类平台的功能，前后端同步调整代码。
 
 ---
@@ -84,7 +85,7 @@
 | 中间件     | Flyway、HikariCP、Actuator、Prometheus、ElasticSearch              |
 | 接口文档    | springdoc-openapi 3.1.1（Swagger UI）                            |
 | 前端模板    | React 19 + TypeScript 5.7 + Vite 6 + Zustand                    |
-| 其他      | Lombok、AOP、Actuator、CommonMark、commons-lang3、MinIO SDK 8.5.17 |
+| 其他      | Lombok、AOP、Actuator、CommonMark、commons-lang3、MinIO SDK 8.6.0 |
 | 测试      | JUnit 5、Mockito、AssertJ、Spring Boot Test、Vitest、Testing Library |
 
 ---
@@ -338,3 +339,4 @@ frontend/src\
 ## 声明
 - 部分Agent Skill脚本来自知名开源库[InterviewGuide](https://github.com/Snailclimb/interview-guide)
 - 前端Component层使用了Ant Design等成熟的开源设计框架，确保了跨平台的用户体验
+- 引入了 MRSQLGen 微服务（FSE 2026 论文[《Validating-LLM-Generated-SQL-Queries-Through-Metamorphic-Prompting》](https://conf.researchr.org/details/fse-2026/fse-2026-research-papers/52/Validating-LLM-Generated-SQL-Queries-Through-Metamorphic-Prompting)的复现），用于生成SQL语句，支持动态参数绑定，确保了SQL语句的安全性和效率

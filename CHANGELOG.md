@@ -201,3 +201,47 @@
 ### 📖 新增文档
 
 - `.env.example` / `deploy/.env.example` 补充 MinIO 对象存储配置说明与默认值注释
+
+## [1.1.1] - 2026-12-15
+
+本版本聚焦安全边界加固、服务层职责拆分与工程质量提升，并修复边界测试中发现的问题。
+
+### ✨ 新增功能
+
+**对外公开标识（publicId）**
+- 文章与用户新增不可枚举的对外公开标识 `publicId`：`PublicIdGenerator` 基于 `SecureRandom` 生成 128 位随机数并以 32 位十六进制串表示，数据库侧以唯一索引兜底
+- 前端路由全面改用 `publicId`（`/articles/:publicId`、`/u/:publicId`、`/edit/:publicId`），地址栏与分享链接不再暴露自增主键
+- Flyway 迁移 `V9__add_public_ids.sql` 为存量文章 / 用户回填 `public_id` 并建立唯一索引
+
+**边界测试**
+- 新增后端边界测试脚本 `src/test/java/csulzc/My_Personal_Blogger/edge_test/run-edge-tests.ps1`，覆盖 134 个边界用例，支持 `-LogPath` 将执行日志同时输出到控制台与指定文件
+- 新增隔离测试栈 `deploy/docker-compose.edgetest.yml`，边界测试不污染常规开发环境
+
+**MRSQLGen 蜕变测试微服务**
+- 新增 `test-services/mrsqlgen` 测试微服务（FSE 2026 论文复现，仅依赖 Python 标准库），以微服务形式校验博客 SQL 的蜕变关系
+- 新增 `MrSqlGenMicroserviceTest`，默认跳过、不依赖本机 Python；可用 `-Dapp.test.mrsqlgen.enabled=true` 启用
+- 后端 CI 新增该测试的执行步骤，由仓库变量 `RUN_MRSQLGEN_TEST=false` 独立关闭（无需改代码）
+
+### 🔧 优化变更
+
+**后端**
+- 安全上下文与业务层解耦：新增 `CurrentUser` / `CurrentUserResolver` / `AuthorizationGuard`，Service 层不再直接依赖 `SecurityContextUtil`，鉴权与归属校验集中到 Web 层
+- 服务层职责拆分：从 `UserService` 抽出 `AuthService`（登录 / 刷新 / 登出 / 改密 / 重置密码），从 `ArticleService` 抽出 `ArticleDeletionService`（级联删除与缓存驱逐），并新增 `UserDetailMapper` / `UserProfileMapper` 统一 DTO 装配
+- MinIO Java SDK 由 8.5.17 升级至 8.6.0：排除 Kotlin Multiplatform 的空 `okhttp` 根构件并显式引入 `okhttp-jvm` 5.1.0，解决编译期无法访问 `okhttp3.HttpUrl` 的问题
+- 后端 CI 触发路径新增 `test-services/**`，测试微服务变更可自动触发流水线
+
+**前端**
+- 抽取通用 hooks（`useArticles` / `useComments` / `useMyCategories` / `useAsyncData` / `useAsyncAction` / `usePagedRequest`）与常量模块（`constants/status.ts`、`constants/validation.ts`），页面组件不再堆叠请求与状态逻辑
+- 移除已废弃的 `AuthContext` 与 `ApiResponse` 兼容类型，登录态统一由 Zustand `authStore` 管理
+
+### 🐛 已修复的重要问题
+
+- 修复 `@Valid @RequestBody` 字段校验失败被 `HandlerMethodValidationException` 兜底处理为 500 的问题，统一返回 400 与字段级错误 map，与 `MethodArgumentNotValidException` 的响应契约保持一致
+- 修复邮箱校验过宽问题：注册与重置密码验证码接口补充邮箱正则约束，拒绝 `@Email` 放行的非法格式
+- 修复前端页脚残留旧站点名的问题（`My Personal Blogger` → `Bard Blogger`）
+
+### 📖 新增文档
+
+- README 补充项目被 [XERJ Corpus Hub](https://hub.xerj.org/corpus/linzichengcsu--my-blogger) 收录的链接
+- 新增 `docs/mobile-development-plan.md` 移动端开发规划
+- 同步 `openapi.yaml` 与 Swagger（`OpenApiConfig`）中的 API 版本号至 1.1.1

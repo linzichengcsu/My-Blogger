@@ -1,5 +1,6 @@
 package csulzc.My_Personal_Blogger.domain.entity;
 
+import csulzc.My_Personal_Blogger.domain.PublicIdGenerator;
 import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.SuperBuilder;
@@ -47,6 +48,10 @@ public class Article extends BaseEntity
 
     private int viewCount = 0;
 
+    /** 对外公开标识：地址栏/分享使用，避免暴露自增主键 */
+    @Column(name = "public_id", nullable = false, unique = true, length = 32, updatable = false)
+    private String publicId;
+
     // 与其他类的关联关系（索引关系）
 
     @ManyToOne(fetch = FetchType.LAZY)
@@ -71,6 +76,13 @@ public class Article extends BaseEntity
     private Set<Category> categories = new HashSet<>();
 
     // 辅助方法
+
+    @PrePersist
+    protected void ensurePublicId() {
+        if (publicId == null || publicId.isBlank()) {
+            publicId = PublicIdGenerator.generate();
+        }
+    }
 
     public void addComment(Comment comment) {
         comments.add(comment);

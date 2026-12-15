@@ -19,6 +19,8 @@ import java.util.List;
 @NoArgsConstructor
 public class ArticleListItemDTO extends BaseDTO {
     private Long id;
+    /** 对外公开标识（地址栏/分享使用） */
+    private String publicId;
     private String title;
     private String summary;
     private String coverImage;

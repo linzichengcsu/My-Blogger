@@ -13,6 +13,8 @@ export type UserRole = (typeof USER_ROLE)[number]
 /** 用户详情（完整信息，含管理字段） */
 export interface UserDetailDTO {
   id?: number
+  /** 对外公开标识（地址栏/分享使用） */
+  publicId?: string
   createdAt?: string
   updatedAt?: string
   username?: string
@@ -31,6 +33,8 @@ export interface UserDetailDTO {
 /** 用户公开资料（对外展示用） */
 export interface UserProfileDTO {
   id?: number
+  /** 对外公开标识（地址栏/分享使用） */
+  publicId?: string
   username?: string
   displayName?: string
   avatar?: string

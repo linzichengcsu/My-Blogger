@@ -103,9 +103,9 @@ public interface ArticleRepository extends BaseRepository<Article, Long> {
 
     // 分页查询指定作者的文章并按状态过滤（个人中心查看全部 / 公开主页只显示已发布）
     @EntityGraph(attributePaths = "author")
-    @Query(value = "SELECT a FROM Article a WHERE a.author = :author AND (:status IS NULL OR a.status = :status)",
-            countQuery = "SELECT COUNT(a) FROM Article a WHERE a.author = :author AND (:status IS NULL OR a.status = :status)")
-    Page<Article> findByAuthorAndStatus(@Param("author") User author,
+    @Query(value = "SELECT a FROM Article a WHERE a.author.id = :authorId AND (:status IS NULL OR a.status = :status)",
+            countQuery = "SELECT COUNT(a) FROM Article a WHERE a.author.id = :authorId AND (:status IS NULL OR a.status = :status)")
+    Page<Article> findByAuthorAndStatus(@Param("authorId") Long authorId,
                                         @Param("status") Article.ArticleStatus status,
                                         Pageable pageable);
 
@@ -121,6 +121,15 @@ public interface ArticleRepository extends BaseRepository<Article, Long> {
     @EntityGraph(attributePaths = {"author", "categories"})
     @Query("SELECT a FROM Article a WHERE a.id = :id")
     Optional<Article> findDetailById(@Param("id") Long id);
+
+    // 按对外公开标识查询文章详情（地址栏访问，预加载作者与分类）
+    @EntityGraph(attributePaths = {"author", "categories"})
+    @Query("SELECT a FROM Article a WHERE a.publicId = :publicId")
+    Optional<Article> findDetailByPublicId(@Param("publicId") String publicId);
+
+    // 批量查询文章对外标识（通知列表拼装链接用，避免逐条加载实体）
+    @Query("SELECT a.id, a.publicId FROM Article a WHERE a.id IN :ids")
+    List<Object[]> findPublicIdsByIds(@Param("ids") List<Long> ids);
 
     // 按 ID 集合批量加载并预加载作者与分类（供 ES 批量同步 / 重建索引，无分页可安全 fetch to-many）
     @EntityGraph(attributePaths = {"author", "categories"})

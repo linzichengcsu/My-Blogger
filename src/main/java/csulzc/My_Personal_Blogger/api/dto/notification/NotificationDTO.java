@@ -28,6 +28,9 @@ public class NotificationDTO {
 
     private Long articleId;
 
+    /** 关联文章的对外公开标识（用于前端生成不暴露主键的链接） */
+    private String articlePublicId;
+
     private Long commentId;
 
     private Boolean isRead;

@@ -11,6 +11,7 @@ import dayjs from 'dayjs'
 import relativeTime from 'dayjs/plugin/relativeTime'
 import 'dayjs/locale/zh-cn'
 import { useNotificationStore } from '@/stores'
+import { ROUTES } from '@/constants/routes'
 import { fileUrl } from '@/utils'
 
 dayjs.extend(relativeTime)
@@ -68,8 +69,8 @@ export default function NotificationBell() {
     if (!n.isRead && n.id) {
       void markOneRead(n.id)
     }
-    if (n.articleId) {
-      window.open(`/articles/${n.articleId}`, '_blank', 'noopener')
+    if (n.articlePublicId) {
+      window.open(ROUTES.article(n.articlePublicId), '_blank', 'noopener')
     }
     setOpen(false)
   }, [markOneRead])

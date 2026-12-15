@@ -15,6 +15,8 @@ import java.time.Instant;
 @EqualsAndHashCode(callSuper = true)
 public class UserDetailDTO extends BaseDTO {
     private Long id;
+    /** 对外公开标识（地址栏/分享使用） */
+    private String publicId;
     private String username;
     private String email;
     private String displayName;

@@ -9,7 +9,8 @@ import csulzc.My_Personal_Blogger.repository.*;
 import csulzc.My_Personal_Blogger.search.ArticleIndexEvent;
 import csulzc.My_Personal_Blogger.search.ArticleIndexPayload;
 import csulzc.My_Personal_Blogger.search.ArticleSearchService;
-import csulzc.My_Personal_Blogger.security.SecurityContextUtil;
+import csulzc.My_Personal_Blogger.security.AuthorizationGuard;
+import csulzc.My_Personal_Blogger.security.CurrentUser;
 import csulzc.My_Personal_Blogger.service.infrastructure.ArticleStatService;
 import csulzc.My_Personal_Blogger.notification.NotificationTriggeredEvent;
 import lombok.RequiredArgsConstructor;
@@ -41,14 +42,13 @@ public class ArticleService {
     private final ArticleRepository articleRepository;
     private final CategoryRepository categoryRepository;
     private final UserRepository userRepository;
-    private final CommentRepository commentRepository;
-    private final ArticleLikeRepository articleLikeRepository;
-    private final ArticleTagRepository articleTagRepository;
     private final TagService tagService;
     private final ArticleStatService articleStatService;
-    private final SecurityContextUtil securityContextUtil;
+    private final AuthorizationGuard authorizationGuard;
     private final ArticleSearchService articleSearchService;
     private final ArticleListAssembler articleListAssembler;
+    private final CommentService commentService;
+    private final ArticleDeletionService articleDeletionService;
     private final ApplicationEventPublisher applicationEventPublisher;
 
     /**
@@ -56,8 +56,10 @@ public class ArticleService {
      */
     @CacheEvict(cacheNames = "article:list", allEntries = true)
     @Transactional(timeout = 30)
-    public ArticleDetailDTO createArticle(@Valid ArticleCreateRequest request) {
-        User author = securityContextUtil.getCurrentUserAndValidateStatus();
+    public ArticleDetailDTO createArticle(CurrentUser currentUser, @Valid ArticleCreateRequest request) {
+        authorizationGuard.requireActive(currentUser);
+        User author = userRepository.findById(currentUser.id())
+                .orElseThrow(() -> new EntityNotFoundException("用户不存在"));
 
         Article article = Article.builder()
                 .title(request.getTitle())
@@ -104,16 +106,15 @@ public class ArticleService {
             @CacheEvict(cacheNames = "article:list", allEntries = true)
     })
     @Transactional(timeout = 30)
-    public ArticleDetailDTO updateArticle(Long articleId, @Valid ArticleUpdateRequest request) {
+    public ArticleDetailDTO updateArticle(Long articleId, CurrentUser currentUser, @Valid ArticleUpdateRequest request) {
         Article article = articleRepository.findById(articleId)
                 .orElseThrow(() -> new EntityNotFoundException("文章不存在"));
 
-        Long currentUserId = securityContextUtil.getCurrentUserId();
         User author = article.getAuthor();
         if (author == null) {
             throw new IllegalStateException("文章作者信息缺失");
         }
-        securityContextUtil.validateOwnershipOrAdmin(author.getId(), "文章");
+        authorizationGuard.requireOwnerOrAdmin(currentUser, author.getId(), "文章");
 
         if (request.getTitle() != null) {
             article.setTitle(request.getTitle());
@@ -171,7 +172,7 @@ public class ArticleService {
             @CacheEvict(cacheNames = "article:list", allEntries = true)
     })
     @Transactional(timeout = 30)
-    public ArticleDetailDTO publishArticle(Long articleId) {
+    public ArticleDetailDTO publishArticle(Long articleId, CurrentUser currentUser) {
         Article article = articleRepository.findById(articleId)
                 .orElseThrow(() -> new EntityNotFoundException("文章不存在"));
 
@@ -179,7 +180,7 @@ public class ArticleService {
         if (author == null) {
             throw new IllegalStateException("文章作者信息缺失");
         }
-        securityContextUtil.validateOwnershipOrAdmin(author.getId(), "文章");
+        authorizationGuard.requireOwnerOrAdmin(currentUser, author.getId(), "文章");
 
         article.setStatus(Article.ArticleStatus.RELEASE);
         Article publishedArticle = articleRepository.save(article);
@@ -199,7 +200,7 @@ public class ArticleService {
             @CacheEvict(cacheNames = "article:list", allEntries = true)
     })
     @Transactional(timeout = 30)
-    public ArticleDetailDTO archiveArticle(Long articleId) {
+    public ArticleDetailDTO archiveArticle(Long articleId, CurrentUser currentUser) {
         Article article = articleRepository.findById(articleId)
                 .orElseThrow(() -> new EntityNotFoundException("文章不存在"));
 
@@ -207,7 +208,7 @@ public class ArticleService {
         if (author == null) {
             throw new IllegalStateException("文章作者信息缺失");
         }
-        securityContextUtil.validateOwnershipOrAdmin(author.getId(), "文章");
+        authorizationGuard.requireOwnerOrAdmin(currentUser, author.getId(), "文章");
 
         article.setStatus(Article.ArticleStatus.ARCHIVE);
         Article archivedArticle = articleRepository.save(article);
@@ -230,6 +231,15 @@ public class ArticleService {
     }
 
     /**
+     * 根据对外公开标识获取文章详情（地址栏访问，避免暴露自增 ID）
+     */
+    public ArticleDetailDTO getArticleByPublicId(String publicId) {
+        Article article = articleRepository.findDetailByPublicId(publicId)
+                .orElseThrow(() -> new EntityNotFoundException("文章不存在"));
+        return convertToDetailDTO(article);
+    }
+
+    /**
      * 获取文章列表（分页，公开列表只返回已发布文章）
      */
     @Cacheable(cacheNames = "article:list", key = "#pageable", sync = true)
@@ -244,13 +254,12 @@ public class ArticleService {
      * 缓存 key 包含可见性标识，避免不同身份串数据。
      */
     @Cacheable(cacheNames = "article:list",
-            key = "#author.id + ':' + #pageable + ':' + @securityContextUtil.canViewAllStatuses(#author.id)",
+            key = "#authorId + ':' + #pageable + ':' + #includeAllStatuses",
             sync = true)
-    public PageResponseDTO<ArticleListItemDTO> getArticlesByAuthor(User author, Pageable pageable) {
-        boolean viewAll = securityContextUtil.canViewAllStatuses(author.getId());
-        Page<Article> articlePage = viewAll
-                ? articleRepository.findByAuthorAndStatus(author, null, pageable)
-                : articleRepository.findByAuthorAndStatus(author, Article.ArticleStatus.RELEASE, pageable);
+    public PageResponseDTO<ArticleListItemDTO> getArticlesByAuthor(Long authorId, boolean includeAllStatuses, Pageable pageable) {
+        Page<Article> articlePage = includeAllStatuses
+                ? articleRepository.findByAuthorAndStatus(authorId, null, pageable)
+                : articleRepository.findByAuthorAndStatus(authorId, Article.ArticleStatus.RELEASE, pageable);
         return articleListAssembler.buildPageResponse(articlePage);
     }
 
@@ -281,48 +290,14 @@ public class ArticleService {
             @CacheEvict(cacheNames = "article:list", allEntries = true)
     })
     @Transactional(timeout = 30)
-    public void deleteArticle(Long articleId) {
-        Article article = articleRepository.findById(articleId)
-                .orElseThrow(() -> new EntityNotFoundException("文章不存在"));
-
-        User author = article.getAuthor();
-        if (author == null) {
-            throw new IllegalStateException("文章作者信息缺失");
-        }
-        securityContextUtil.validateOwnershipOrAdmin(author.getId(), "文章");
-
-        // 先删分类关联与评论（各一条批量 SQL），再删文章本身；
-        // 评论先删回复再删顶级，避免自引用外键约束冲突
-        articleRepository.deleteCategoryMappings(articleId);
-        articleTagRepository.deleteByArticleId(articleId);
-        articleLikeRepository.deleteByArticleId(articleId);
-        commentRepository.deleteRepliesByArticle(article);
-        commentRepository.deleteTopLevelByArticle(article);
-        articleRepository.deleteByIdDirect(articleId);
-
-        // 事务提交后从 Elasticsearch 删除对应文档
-        publishDeleteEvent(articleId);
+    public void deleteArticle(Long articleId, CurrentUser currentUser) {
+        articleDeletionService.deleteArticle(articleId, currentUser);
     }
 
     @CacheEvict(cacheNames = "article:list", allEntries = true)
     @Transactional(timeout = 120)
     public int batchDeleteArticles(List<Long> articleIds) {
-        if (articleIds == null || articleIds.isEmpty()) {
-            return 0;
-        }
-        int total = 0;
-        for (List<Long> batch : partition(articleIds, BATCH_SIZE)) {
-            // 先清理评论（先回复后顶级）与分类关联，避免外键约束失败
-            commentRepository.batchDeleteRepliesByArticleIds(batch);
-            commentRepository.batchDeleteTopLevelByArticleIds(batch);
-            articleRepository.batchDeleteCategoryMappings(batch);
-            articleTagRepository.deleteByArticleIdIn(batch);
-            articleLikeRepository.deleteByArticleIdIn(batch);
-            total += articleRepository.batchDeleteByIds(batch);
-            // 事务提交后从 Elasticsearch 批量删除
-            publishBulkDeleteEvent(batch);
-        }
-        return total;
+        return articleDeletionService.batchDeleteArticles(articleIds);
     }
 
     @CacheEvict(cacheNames = "article:list", allEntries = true)
@@ -380,8 +355,8 @@ public class ArticleService {
      * @return true 表示本次点赞被接受；false 表示重复点赞或文章不存在
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public boolean likeArticle(Long articleId) {
-        Long userId = securityContextUtil.getCurrentUserId();
+    public boolean likeArticle(Long articleId, CurrentUser currentUser) {
+        Long userId = currentUser.id();
         boolean accepted = articleStatService.recordLike(articleId, userId);
         if (accepted) {
             publishLikeArticleNotification(articleId, userId);
@@ -444,6 +419,7 @@ public class ArticleService {
     private ArticleDetailDTO convertToDetailDTO(Article article) {
         return ArticleDetailDTO.builder()
                 .id(article.getId())
+                .publicId(article.getPublicId())
                 .createdAt(article.getCreatedAt())
                 .updatedAt(article.getUpdatedAt())
                 .title(article.getTitle())
@@ -453,8 +429,8 @@ public class ArticleService {
                 .status(article.getStatus())
                 .likeCount(article.getLikeCount())
                 .favoriteCount(article.getFavoriteCount())
-                .commentCount((int) commentRepository.countByArticle(article))
-                .author(articleListAssembler.convertToUserProfileDTO(article.getAuthor()))
+                .commentCount((int) commentService.countComments(article))
+                .author(UserProfileMapper.toProfile(article.getAuthor()))
                 .categories(articleListAssembler.convertToCategoryDTOs(article.getCategories()))
                 .tags(tagService.getTagNamesByArticleId(article.getId()))
                 .build();
@@ -476,15 +452,6 @@ public class ArticleService {
     }
 
     /**
-     * 发布单篇文章删除事件（事务提交后删除 ES 文档）
-     */
-    private void publishDeleteEvent(Long articleId) {
-        applicationEventPublisher.publishEvent(new ArticleIndexEvent(
-                this, ArticleIndexEvent.Operation.DELETE,
-                List.of(ArticleIndexPayload.builder().articleId(articleId).build())));
-    }
-
-    /**
      * 发布批量索引事件：重新加载最新文章数据（含作者与分类）后同步 ES。
      * 批量更新走直接 SQL，内存中的实体已过期，必须重新查询。
      */
@@ -497,19 +464,5 @@ public class ArticleService {
                 .toList();
         applicationEventPublisher.publishEvent(new ArticleIndexEvent(
                 this, ArticleIndexEvent.Operation.BULK_INDEX, payloads));
-    }
-
-    /**
-     * 发布批量删除事件（事务提交后批量删除 ES 文档）
-     */
-    private void publishBulkDeleteEvent(List<Long> articleIds) {
-        if (articleIds == null || articleIds.isEmpty()) {
-            return;
-        }
-        List<ArticleIndexPayload> payloads = articleIds.stream()
-                .map(id -> ArticleIndexPayload.builder().articleId(id).build())
-                .toList();
-        applicationEventPublisher.publishEvent(new ArticleIndexEvent(
-                this, ArticleIndexEvent.Operation.BULK_DELETE, payloads));
     }
 }

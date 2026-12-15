@@ -23,6 +23,7 @@ public class UserRegisterRequest {
 
     @NotBlank(message = "邮箱不能为空")
     @Email(message = "邮箱格式不正确")
+    @Pattern(regexp = "^[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\\.)+[A-Za-z]{2,}$", message = "邮箱格式不正确")
     private String email;
 
     @NotBlank(message = "密码不能为空")

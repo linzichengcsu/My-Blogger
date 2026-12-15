@@ -5,9 +5,10 @@ import csulzc.My_Personal_Blogger.api.dto.common.PageResponseDTO;
 import csulzc.My_Personal_Blogger.api.dto.user.*;
 import csulzc.My_Personal_Blogger.config.JwtProperties;
 import csulzc.My_Personal_Blogger.domain.entity.User;
+import csulzc.My_Personal_Blogger.security.CurrentUser;
+import csulzc.My_Personal_Blogger.security.CurrentUserResolver;
 import csulzc.My_Personal_Blogger.security.JwtTokenProvider;
 import csulzc.My_Personal_Blogger.security.RequestSourceResolver;
-import csulzc.My_Personal_Blogger.security.SecurityContextUtil;
 import csulzc.My_Personal_Blogger.service.infrastructure.JwtBlacklistService;
 import csulzc.My_Personal_Blogger.service.business.UserService;
 import org.junit.jupiter.api.*;
@@ -67,7 +68,10 @@ class UserControllerTest {
     private UserService userService;
 
     @MockitoBean
-    private SecurityContextUtil securityContextUtil;
+    private CurrentUserResolver currentUserResolver;
+
+    private final CurrentUser currentUser =
+            new CurrentUser(1L, "testuser", User.UserRole.USER, User.UserStatus.ACTIVE);
 
     @Autowired
     private JwtTokenProvider jwtTokenProvider;
@@ -80,6 +84,11 @@ class UserControllerTest {
     private UserProfileDTO userProfileDTO;
     private UserActivityDTO userActivityDTO;
     private LoginResponseDTO loginResponseDTO;
+
+    @BeforeEach
+    void stubCurrentUser() {
+        given(currentUserResolver.requireCurrentUser()).willReturn(currentUser);
+    }
 
     @BeforeEach
     void setUp() {
@@ -262,7 +271,7 @@ class UserControllerTest {
     @DisplayName("测试获取用户详情 - 通过ID成功")
     void testGetUserDetail_ByUserId_Success() throws Exception {
         Long userId = 1L;
-        given(userService.getUserDetail(eq(userId)))
+        given(userService.getUserDetail(eq(userId), any(CurrentUser.class)))
                 .willReturn(userDetailDTO);
 
         mockMvc.perform(get("/api/users/{userId}", userId))
@@ -271,7 +280,7 @@ class UserControllerTest {
                 .andExpect(jsonPath("$.data.id").value(userId))
                 .andExpect(jsonPath("$.data.username").value("testuser"));
 
-        then(userService).should().getUserDetail(eq(userId));
+        then(userService).should().getUserDetail(eq(userId), any(CurrentUser.class));
     }
 
     @Test
@@ -361,7 +370,7 @@ class UserControllerTest {
                 .updatedAt(Instant.now())
                 .build();
 
-        given(userService.updateUser(eq(userId), any(UserUpdateRequest.class)))
+        given(userService.updateUser(eq(userId), any(UserUpdateRequest.class), any(CurrentUser.class)))
                 .willReturn(updatedUser);
 
         mockMvc.perform(put("/api/users/{userId}", userId)
@@ -372,7 +381,7 @@ class UserControllerTest {
                 .andExpect(jsonPath("$.message").value("更新成功"))
                 .andExpect(jsonPath("$.data.displayName").value("更新后的名称"));
 
-        then(userService).should().updateUser(eq(userId), any(UserUpdateRequest.class));
+        then(userService).should().updateUser(eq(userId), any(UserUpdateRequest.class), any(CurrentUser.class));
     }
 
     @Test
@@ -392,7 +401,7 @@ class UserControllerTest {
     void testChangePassword_Success() throws Exception {
         Long userId = 1L;
 
-        doNothing().when(userService).changePassword(eq(userId), eq(passwordChangeRequest.getOldPassword()), eq(passwordChangeRequest.getNewPassword()));
+        doNothing().when(userService).changePassword(eq(userId), eq(passwordChangeRequest.getOldPassword()), eq(passwordChangeRequest.getNewPassword()), any(CurrentUser.class));
 
         mockMvc.perform(post("/api/users/{userId}/change-password", userId)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -401,7 +410,7 @@ class UserControllerTest {
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.message").value("密码修改成功"));
 
-        then(userService).should().changePassword(eq(userId), eq(passwordChangeRequest.getOldPassword()), eq(passwordChangeRequest.getNewPassword()));
+        then(userService).should().changePassword(eq(userId), eq(passwordChangeRequest.getOldPassword()), eq(passwordChangeRequest.getNewPassword()), any(CurrentUser.class));
     }
 
     @Test
@@ -571,14 +580,14 @@ class UserControllerTest {
     @DisplayName("测试启用用户 - 成功")
     void testActivateUser_Success() throws Exception {
         Long userId = 1L;
-        doNothing().when(userService).activateUser(eq(userId));
+        doNothing().when(userService).activateUser(eq(userId), any(CurrentUser.class));
 
         mockMvc.perform(post("/api/users/{userId}/activate", userId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.message").value("用户已启用"));
 
-        then(userService).should().activateUser(eq(userId));
+        then(userService).should().activateUser(eq(userId), any(CurrentUser.class));
     }
 
     @Test
@@ -594,14 +603,14 @@ class UserControllerTest {
     @DisplayName("测试禁用用户 - 成功")
     void testDeactivateUser_Success() throws Exception {
         Long userId = 1L;
-        doNothing().when(userService).deactivateUser(eq(userId));
+        doNothing().when(userService).deactivateUser(eq(userId), any(CurrentUser.class));
 
         mockMvc.perform(post("/api/users/{userId}/deactivate", userId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.message").value("用户已禁用"));
 
-        then(userService).should().deactivateUser(eq(userId));
+        then(userService).should().deactivateUser(eq(userId), any(CurrentUser.class));
     }
 
     @Test
@@ -609,14 +618,14 @@ class UserControllerTest {
     @DisplayName("测试锁定用户 - 成功")
     void testLockUser_Success() throws Exception {
         Long userId = 1L;
-        doNothing().when(userService).lockUser(eq(userId));
+        doNothing().when(userService).lockUser(eq(userId), any(CurrentUser.class));
 
         mockMvc.perform(post("/api/users/{userId}/lock", userId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.message").value("用户已锁定"));
 
-        then(userService).should().lockUser(eq(userId));
+        then(userService).should().lockUser(eq(userId), any(CurrentUser.class));
     }
 
     @Test
@@ -624,14 +633,14 @@ class UserControllerTest {
     @DisplayName("测试解锁用户 - 成功")
     void testUnlockUser_Success() throws Exception {
         Long userId = 1L;
-        doNothing().when(userService).unlockUser(eq(userId));
+        doNothing().when(userService).unlockUser(eq(userId), any(CurrentUser.class));
 
         mockMvc.perform(post("/api/users/{userId}/unlock", userId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.message").value("用户已解锁"));
 
-        then(userService).should().unlockUser(eq(userId));
+        then(userService).should().unlockUser(eq(userId), any(CurrentUser.class));
     }
 
     @Test
@@ -639,7 +648,7 @@ class UserControllerTest {
     @DisplayName("测试删除用户 - 软删除成功")
     void testDeleteUser_SoftDelete_Success() throws Exception {
         Long userId = 1L;
-        doNothing().when(userService).deleteUser(eq(userId), eq(true));
+        doNothing().when(userService).deleteUser(eq(userId), eq(true), any(CurrentUser.class));
 
         mockMvc.perform(delete("/api/users/{userId}", userId)
                         .param("softDelete", "true"))
@@ -647,7 +656,7 @@ class UserControllerTest {
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.message").value("用户已禁用"));
 
-        then(userService).should().deleteUser(eq(userId), eq(true));
+        then(userService).should().deleteUser(eq(userId), eq(true), any(CurrentUser.class));
     }
 
     @Test
@@ -655,7 +664,7 @@ class UserControllerTest {
     @DisplayName("测试删除用户 - 硬删除成功")
     void testDeleteUser_HardDelete_Success() throws Exception {
         Long userId = 1L;
-        doNothing().when(userService).deleteUser(eq(userId), eq(false));
+        doNothing().when(userService).deleteUser(eq(userId), eq(false), any(CurrentUser.class));
 
         mockMvc.perform(delete("/api/users/{userId}", userId)
                         .param("softDelete", "false"))
@@ -663,7 +672,7 @@ class UserControllerTest {
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.message").value("用户已删除"));
 
-        then(userService).should().deleteUser(eq(userId), eq(false));
+        then(userService).should().deleteUser(eq(userId), eq(false), any(CurrentUser.class));
     }
 
     @Test
@@ -806,28 +815,28 @@ class UserControllerTest {
     @DisplayName("测试获取当前登录用户信息 - 仅凭Token成功")
     void testGetMyInfo_Success() throws Exception {
         Long currentUserId = 1L;
-        given(securityContextUtil.getCurrentUserId()).willReturn(currentUserId);
-        given(userService.getUserDetail(eq(currentUserId))).willReturn(userDetailDTO);
+        // 当前用户由 setUp 中的默认 stub 提供
+        given(userService.getUserDetail(eq(currentUserId), any(CurrentUser.class))).willReturn(userDetailDTO);
 
         mockMvc.perform(get("/api/users/me"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.data.username").value("testuser"));
 
-        then(userService).should().getUserDetail(eq(currentUserId));
+        then(userService).should().getUserDetail(eq(currentUserId), any(CurrentUser.class));
     }
 
     @Test
     @Order(43)
     @DisplayName("测试获取当前登录用户信息 - 未登录")
     void testGetMyInfo_NotLoggedIn() throws Exception {
-        given(securityContextUtil.getCurrentUserId())
+        given(currentUserResolver.requireCurrentUser())
                 .willThrow(new SecurityException("请先登录"));
 
         mockMvc.perform(get("/api/users/me"))
                 .andExpect(status().isForbidden());
 
-        then(userService).should(never()).getUserDetail(anyLong());
+        then(userService).should(never()).getUserDetail(anyLong(), any());
     }
     @Test
     @Order(44)
@@ -845,8 +854,8 @@ class UserControllerTest {
                 .updatedAt(Instant.now())
                 .build();
 
-        given(securityContextUtil.getCurrentUserId()).willReturn(currentUserId);
-        given(userService.updateUser(eq(currentUserId), any(UserUpdateRequest.class)))
+        // 当前用户由 setUp 中的默认 stub 提供
+        given(userService.updateUser(eq(currentUserId), any(UserUpdateRequest.class), any(CurrentUser.class)))
                 .willReturn(updatedUser);
 
         mockMvc.perform(put("/api/users/me")
@@ -857,14 +866,14 @@ class UserControllerTest {
                 .andExpect(jsonPath("$.message").value("更新成功"))
                 .andExpect(jsonPath("$.data.displayName").value("更新后的名称"));
 
-        then(userService).should().updateUser(eq(currentUserId), any(UserUpdateRequest.class));
+        then(userService).should().updateUser(eq(currentUserId), any(UserUpdateRequest.class), any(CurrentUser.class));
     }
 
     @Test
     @Order(45)
     @DisplayName("测试修改当前登录用户信息 - 未登录")
     void testUpdateMyInfo_NotLoggedIn() throws Exception {
-        given(securityContextUtil.getCurrentUserId())
+        given(currentUserResolver.requireCurrentUser())
                 .willThrow(new SecurityException("请先登录"));
 
         mockMvc.perform(put("/api/users/me")
@@ -872,7 +881,7 @@ class UserControllerTest {
                         .content(objectMapper.writeValueAsString(updateRequest)))
                 .andExpect(status().isForbidden());
 
-        then(userService).should(never()).updateUser(anyLong(), any(UserUpdateRequest.class));
+        then(userService).should(never()).updateUser(anyLong(), any(UserUpdateRequest.class), any());
     }
 
     @Test
@@ -880,11 +889,12 @@ class UserControllerTest {
     @DisplayName("测试修改当前登录用户密码 - 仅凭Token成功")
     void testChangeMyPassword_Success() throws Exception {
         Long currentUserId = 1L;
-        given(securityContextUtil.getCurrentUserId()).willReturn(currentUserId);
+        // 当前用户由 setUp 中的默认 stub 提供
         doNothing().when(userService).changePassword(
                 eq(currentUserId),
                 eq(passwordChangeRequest.getOldPassword()),
-                eq(passwordChangeRequest.getNewPassword()));
+                eq(passwordChangeRequest.getNewPassword()),
+                any(CurrentUser.class));
 
         mockMvc.perform(post("/api/users/me/change-password")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -896,14 +906,15 @@ class UserControllerTest {
         then(userService).should().changePassword(
                 eq(currentUserId),
                 eq(passwordChangeRequest.getOldPassword()),
-                eq(passwordChangeRequest.getNewPassword()));
+                eq(passwordChangeRequest.getNewPassword()),
+                any(CurrentUser.class));
     }
 
     @Test
     @Order(47)
     @DisplayName("测试修改当前登录用户密码 - 未登录")
     void testChangeMyPassword_NotLoggedIn() throws Exception {
-        given(securityContextUtil.getCurrentUserId())
+        given(currentUserResolver.requireCurrentUser())
                 .willThrow(new SecurityException("请先登录"));
 
         mockMvc.perform(post("/api/users/me/change-password")
@@ -911,7 +922,7 @@ class UserControllerTest {
                         .content(objectMapper.writeValueAsString(passwordChangeRequest)))
                 .andExpect(status().isForbidden());
 
-        then(userService).should(never()).changePassword(anyLong(), anyString(), anyString());
+        then(userService).should(never()).changePassword(anyLong(), anyString(), anyString(), any());
     }
 
     @Test

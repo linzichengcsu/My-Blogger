@@ -13,7 +13,8 @@ import csulzc.My_Personal_Blogger.domain.entity.User;
 import csulzc.My_Personal_Blogger.repository.ArticleRepository;
 import csulzc.My_Personal_Blogger.repository.CategoryRepository;
 import csulzc.My_Personal_Blogger.repository.UserRepository;
-import csulzc.My_Personal_Blogger.security.SecurityContextUtil;
+import csulzc.My_Personal_Blogger.security.AuthorizationGuard;
+import csulzc.My_Personal_Blogger.security.CurrentUser;
 import csulzc.My_Personal_Blogger.service.business.ArticleService;
 import csulzc.My_Personal_Blogger.service.business.CategoryService;
 import org.junit.jupiter.api.*;
@@ -29,8 +30,6 @@ import org.springframework.cache.interceptor.SimpleKey;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
 
@@ -55,7 +54,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 @DataJpaTest
 @ActiveProfiles("test")
 @ImportAutoConfiguration({AopAutoConfiguration.class, DataRedisAutoConfiguration.class})
-@Import({RedisConfig.class, ArticleService.class, CategoryService.class, SecurityContextUtil.class})
+@Import({RedisConfig.class, ArticleService.class, CategoryService.class, AuthorizationGuard.class})
 @TestPropertySource(properties = "app.cache.enabled=true")
 @DisplayName("Redis 缓存测试")
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
@@ -95,12 +94,7 @@ public class RedisCacheTest {
     private User testUser;
     private Category testCategory;
     private Long testUserId;
-
-    private void setCurrentUser(Long userId) {
-        UsernamePasswordAuthenticationToken authentication =
-                new UsernamePasswordAuthenticationToken(userId, null, List.of());
-        SecurityContextHolder.getContext().setAuthentication(authentication);
-    }
+    private CurrentUser currentUser;
 
     @BeforeEach
     void setUp() {
@@ -125,13 +119,12 @@ public class RedisCacheTest {
         entityManager.persist(testCategory);
         entityManager.flush();
 
-        setCurrentUser(testUserId);
+        currentUser = new CurrentUser(testUserId, "testuser", User.UserRole.USER, User.UserStatus.ACTIVE);
     }
 
     @AfterEach
     void tearDown() {
         entityManager.clear();
-        SecurityContextHolder.clearContext();
     }
 
     private Article createArticleEntity(String title) {
@@ -214,7 +207,7 @@ public class RedisCacheTest {
         ArticleUpdateRequest updateRequest = ArticleUpdateRequest.builder()
                 .title("更新后的缓存测试标题")
                 .build();
-        articleService.updateArticle(articleId, updateRequest);
+        articleService.updateArticle(articleId, currentUser, updateRequest);
 
         // Then - 详情缓存被驱逐，再次查询返回新数据
         assertThat(detailCache.get(articleId)).isNull();
@@ -241,7 +234,7 @@ public class RedisCacheTest {
                 .categoryIds(Set.of(testCategory.getId()))
                 .status(Article.ArticleStatus.RELEASE)
                 .build();
-        articleService.createArticle(createRequest);
+        articleService.createArticle(currentUser, createRequest);
 
         // Then - 列表缓存被清空（allEntries = true），重新查询包含新文章
         assertThat(listCache.get(pageable)).isNull();
@@ -267,7 +260,7 @@ public class RedisCacheTest {
                 .name("Python")
                 .description("Python 编程语言")
                 .build();
-        categoryService.createCategory(createRequest);
+        categoryService.createCategory(currentUser, createRequest);
 
         // Then - 列表缓存被驱逐，重新查询包含新分类
         assertThat(listCache.get(listKey)).isNull();

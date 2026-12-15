@@ -3,8 +3,11 @@ package csulzc.My_Personal_Blogger.service.business;
 import csulzc.My_Personal_Blogger.api.dto.category.*;
 import csulzc.My_Personal_Blogger.api.dto.common.PageResponseDTO;
 import csulzc.My_Personal_Blogger.domain.entity.Category;
+import csulzc.My_Personal_Blogger.domain.entity.User;
 import csulzc.My_Personal_Blogger.repository.CategoryRepository;
-import csulzc.My_Personal_Blogger.security.SecurityContextUtil;
+import csulzc.My_Personal_Blogger.repository.UserRepository;
+import csulzc.My_Personal_Blogger.security.AuthorizationGuard;
+import csulzc.My_Personal_Blogger.security.CurrentUser;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.hibernate.Hibernate;
@@ -30,7 +33,8 @@ import java.util.stream.Collectors;
 public class CategoryService {
 
     private final CategoryRepository categoryRepository;
-    private final SecurityContextUtil securityContextUtil;
+    private final UserRepository userRepository;
+    private final AuthorizationGuard authorizationGuard;
 
     /** 收藏夹可排序字段白名单，避免无索引/不存在字段排序导致 filesort 或 500 */
     private static final Map<String, String> CATEGORY_SORT_WHITELIST = Map.of(
@@ -80,17 +84,20 @@ public class CategoryService {
      */
     @CacheEvict(cacheNames = "category:list", allEntries = true)
     @Transactional(timeout = 30)
-    public CategoryDTO createCategory(CategoryRequest request) {
+    public CategoryDTO createCategory(CurrentUser currentUser, CategoryRequest request) {
         // 检查收藏夹名称是否已存在
         if (categoryRepository.findByName(request.getName()).isPresent()) {
             throw new IllegalArgumentException("收藏夹名称已存在");
         }
 
+        User owner = userRepository.findById(currentUser.id())
+                .orElseThrow(() -> new EntityNotFoundException("用户不存在"));
+
         // 构建收藏夹实体（记录创建者，收藏夹按创建者隔离展示）
         Category category = Category.builder()
                 .name(request.getName())
                 .description(request.getDescription())
-                .owner(securityContextUtil.getCurrentUser())
+                .owner(owner)
                 .build();
 
         Category savedCategory = categoryRepository.save(category);
@@ -102,9 +109,11 @@ public class CategoryService {
      */
     @CacheEvict(cacheNames = {"category:detail", "category:list"}, allEntries = true)
     @Transactional(timeout = 30)
-    public CategoryDTO updateCategory(Long categoryId, CategoryRequest request) {
+    public CategoryDTO updateCategory(Long categoryId, CurrentUser currentUser, CategoryRequest request) {
         Category category = categoryRepository.findById(categoryId)
                 .orElseThrow(() -> new EntityNotFoundException("收藏夹不存在"));
+
+        authorizationGuard.requireOwnerOrAdmin(currentUser, ownerId(category), "收藏夹");
 
         // 检查新名称是否与其他收藏夹重复
         categoryRepository.findByName(request.getName())
@@ -176,8 +185,8 @@ public class CategoryService {
     /**
      * 获取当前登录用户创建的全部收藏夹（平级列表）
      */
-    public List<CategoryDTO> getMyCategories() {
-        Long ownerId = securityContextUtil.getCurrentUserId();
+    public List<CategoryDTO> getMyCategories(CurrentUser currentUser) {
+        Long ownerId = currentUser.id();
         CategoryContext ctx = loadContext();
         return ctx.categoriesById().values().stream()
                 .filter(c -> isOwnedBy(c, ownerId))
@@ -194,6 +203,11 @@ public class CategoryService {
         return category.getOwner() != null
                 && category.getOwner().getId() != null
                 && category.getOwner().getId().equals(ownerId);
+    }
+
+    /** 收藏夹所有者 ID；无归属（历史数据）返回 null。*/
+    private Long ownerId(Category category) {
+        return category.getOwner() != null ? category.getOwner().getId() : null;
     }
 
     // ==================== 收藏夹统计 ====================
@@ -250,9 +264,11 @@ public class CategoryService {
      */
     @CacheEvict(cacheNames = "category:list", allEntries = true)
     @Transactional(timeout = 30)
-    public void deleteCategory(Long categoryId) {
+    public void deleteCategory(Long categoryId, CurrentUser currentUser) {
         Category category = categoryRepository.findById(categoryId)
                 .orElseThrow(() -> new EntityNotFoundException("收藏夹不存在"));
+
+        authorizationGuard.requireOwnerOrAdmin(currentUser, ownerId(category), "收藏夹");
 
         Hibernate.initialize(category.getArticles());
 
@@ -269,9 +285,11 @@ public class CategoryService {
      */
     @CacheEvict(cacheNames = "category:list", allEntries = true)
     @Transactional(timeout = 30)
-    public void deleteCategoryAndTransferArticles(Long categoryId, Long targetCategoryId) {
+    public void deleteCategoryAndTransferArticles(Long categoryId, Long targetCategoryId, CurrentUser currentUser) {
         Category sourceCategory = categoryRepository.findById(categoryId)
                 .orElseThrow(() -> new EntityNotFoundException("源收藏夹不存在"));
+
+        authorizationGuard.requireOwnerOrAdmin(currentUser, ownerId(sourceCategory), "收藏夹");
 
         Hibernate.initialize(sourceCategory.getArticles());
 

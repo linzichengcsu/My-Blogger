@@ -18,12 +18,12 @@ export default function ArticleCard({ article }: { article: ArticleListItemDTO }
       {/* 顶部：头像 + 作者名 + 创建时间 */}
       {author && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-          <Link to={ROUTES.user(author.id ?? '')}>
+          <Link to={ROUTES.user(author.publicId ?? '')}>
             <Avatar size={28} src={fileUrl(author.avatar)}>
               {displayName(author.displayName, author.username).slice(0, 1)}
             </Avatar>
           </Link>
-          <Link to={ROUTES.user(author.id ?? '')}>
+          <Link to={ROUTES.user(author.publicId ?? '')}>
             <Text strong>{displayName(author.displayName, author.username)}</Text>
           </Link>
           <Text type="secondary" style={{ fontSize: 12 }}>
@@ -34,7 +34,7 @@ export default function ArticleCard({ article }: { article: ArticleListItemDTO }
 
       <div style={{ display: 'flex', gap: 16 }}>
         {article.coverImage && (
-          <Link to={ROUTES.article(article.id ?? '')} style={{ flex: '0 0 200px' }}>
+          <Link to={ROUTES.article(article.publicId ?? '')} style={{ flex: '0 0 200px' }}>
             <img
               src={fileUrl(article.coverImage)}
               alt={article.title}
@@ -43,7 +43,7 @@ export default function ArticleCard({ article }: { article: ArticleListItemDTO }
           </Link>
         )}
         <div style={{ flex: 1, minWidth: 0 }}>
-          <Link to={ROUTES.article(article.id ?? '')}>
+          <Link to={ROUTES.article(article.publicId ?? '')}>
             <h3 className="article-card-title">{article.title}</h3>
           </Link>
           <p className="text-clamp-2" style={{ color: '#666', marginBottom: 12 }}>

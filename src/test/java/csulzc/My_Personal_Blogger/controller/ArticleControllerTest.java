@@ -9,11 +9,12 @@ import csulzc.My_Personal_Blogger.api.dto.common.BatchIdRequest;
 import csulzc.My_Personal_Blogger.api.response.Result;
 import csulzc.My_Personal_Blogger.config.JwtProperties;
 import csulzc.My_Personal_Blogger.repository.UserRepository;
+import csulzc.My_Personal_Blogger.security.AuthorizationGuard;
+import csulzc.My_Personal_Blogger.security.CurrentUser;
+import csulzc.My_Personal_Blogger.security.CurrentUserResolver;
 import csulzc.My_Personal_Blogger.security.JwtTokenProvider;
 import csulzc.My_Personal_Blogger.service.infrastructure.JwtBlacklistService;
-import csulzc.My_Personal_Blogger.security.SecurityContextUtil;
 import csulzc.My_Personal_Blogger.service.business.ArticleService;
-import csulzc.My_Personal_Blogger.service.business.UserService;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -78,13 +79,17 @@ class ArticleControllerTest {
     private ArticleService articleService;
 
     @MockitoBean
-    private UserService userService;
-
-    @MockitoBean
     private UserRepository userRepository;
 
     @MockitoBean
-    private SecurityContextUtil securityContextUtil;
+    private CurrentUserResolver currentUserResolver;
+
+    @MockitoBean
+    private AuthorizationGuard authorizationGuard;
+
+    private final CurrentUser currentUser =
+            new CurrentUser(1L, "testuser", csulzc.My_Personal_Blogger.domain.entity.User.UserRole.USER,
+                    csulzc.My_Personal_Blogger.domain.entity.User.UserStatus.ACTIVE);
 
     private ArticleCreateRequest createRequest;
     private ArticleUpdateRequest updateRequest;
@@ -92,6 +97,8 @@ class ArticleControllerTest {
 
     @BeforeEach
     void setUp() {
+        given(currentUserResolver.requireCurrentUser()).willReturn(currentUser);
+
         // 准备测试数据
         createRequest = ArticleCreateRequest.builder()
                 .title("测试文章标题")
@@ -129,7 +136,7 @@ class ArticleControllerTest {
     @DisplayName("测试创建文章 - 成功")
     void testCreateArticle_Success() throws Exception {
         // Given - 准备Mock行为
-        given(articleService.createArticle(any(ArticleCreateRequest.class)))
+        given(articleService.createArticle(any(CurrentUser.class), any(ArticleCreateRequest.class)))
                 .willReturn(articleDetailDTO);
 
         // When & Then - 执行请求并验证结果
@@ -144,7 +151,7 @@ class ArticleControllerTest {
                 .andExpect(jsonPath("$.data.content").value("Exhaust your hand. Deal 10 Damage for each card Exhausted. Exhaust."));
 
         // 验证Service方法被调用
-        then(articleService).should().createArticle(any(ArticleCreateRequest.class));
+        then(articleService).should().createArticle(any(CurrentUser.class), any(ArticleCreateRequest.class));
     }
 
     @Test
@@ -178,7 +185,7 @@ class ArticleControllerTest {
                 .build();
 
         // When & Then - 应该返回400错误（如果Service有验证）
-        given(articleService.createArticle(any(ArticleCreateRequest.class)))
+        given(articleService.createArticle(any(CurrentUser.class), any(ArticleCreateRequest.class)))
                 .willThrow(new IllegalArgumentException("文章内容长度不能少于20个字符"));
 
         mockMvc.perform(post("/api/articles")
@@ -211,7 +218,7 @@ class ArticleControllerTest {
                 .updatedAt(Instant.now())
                 .build();
 
-        given(articleService.updateArticle(eq(articleId), any(ArticleUpdateRequest.class)))
+        given(articleService.updateArticle(eq(articleId), any(CurrentUser.class), any(ArticleUpdateRequest.class)))
                 .willReturn(updatedArticle);
 
         // When & Then
@@ -224,7 +231,7 @@ class ArticleControllerTest {
                 .andExpect(jsonPath("$.message").value("文章更新成功"))
                 .andExpect(jsonPath("$.data.title").value("更新后的标题"));
 
-        then(articleService).should().updateArticle(eq(articleId), any(ArticleUpdateRequest.class));
+        then(articleService).should().updateArticle(eq(articleId), any(CurrentUser.class), any(ArticleUpdateRequest.class));
     }
 
     @Test
@@ -233,7 +240,7 @@ class ArticleControllerTest {
     void testUpdateArticle_NotFound() throws Exception {
         // Given
         Long nonExistentId = 999L;
-        given(articleService.updateArticle(eq(nonExistentId), any(ArticleUpdateRequest.class)))
+        given(articleService.updateArticle(eq(nonExistentId), any(CurrentUser.class), any(ArticleUpdateRequest.class)))
                 .willThrow(new jakarta.persistence.EntityNotFoundException("文章不存在"));
 
         // When & Then
@@ -265,7 +272,7 @@ class ArticleControllerTest {
                 .updatedAt(Instant.now())
                 .build();
 
-        given(articleService.publishArticle(eq(articleId)))
+        given(articleService.publishArticle(eq(articleId), any(CurrentUser.class)))
                 .willReturn(publishedArticle);
 
         // When & Then
@@ -276,7 +283,7 @@ class ArticleControllerTest {
                 .andExpect(jsonPath("$.message").value("文章发布成功"))
                 .andExpect(jsonPath("$.data.status").value("RELEASE"));
 
-        then(articleService).should().publishArticle(eq(articleId));
+        then(articleService).should().publishArticle(eq(articleId), any(CurrentUser.class));
     }
 
     @Test
@@ -300,7 +307,7 @@ class ArticleControllerTest {
                 .updatedAt(Instant.now())
                 .build();
 
-        given(articleService.archiveArticle(eq(articleId)))
+        given(articleService.archiveArticle(eq(articleId), any(CurrentUser.class)))
                 .willReturn(archivedArticle);
 
         // When & Then
@@ -425,7 +432,7 @@ class ArticleControllerTest {
         // Given
         Long articleId = 1L;
         Long userId = 1L;
-        doNothing().when(articleService).deleteArticle(eq(articleId));
+        doNothing().when(articleService).deleteArticle(eq(articleId), any(CurrentUser.class));
 
         // When & Then
         mockMvc.perform(delete("/api/articles/{articleId}", articleId)
@@ -434,7 +441,7 @@ class ArticleControllerTest {
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.message").value("文章删除成功"));
 
-        then(articleService).should().deleteArticle(eq(articleId));
+        then(articleService).should().deleteArticle(eq(articleId), any(CurrentUser.class));
     }
 
     @Test
@@ -445,7 +452,7 @@ class ArticleControllerTest {
         Long articleId = 1L;
         Long userId = 999L;
         doThrow(new RuntimeException("无权限删除此文章"))
-                .when(articleService).deleteArticle(eq(articleId));
+                .when(articleService).deleteArticle(eq(articleId), any(CurrentUser.class));
 
         // When & Then
         mockMvc.perform(delete("/api/articles/{articleId}", articleId)
@@ -557,7 +564,7 @@ class ArticleControllerTest {
     void testLikeArticle_Success() throws Exception {
         // Given
         Long articleId = 1L;
-        given(articleService.likeArticle(eq(articleId))).willReturn(true);
+        given(articleService.likeArticle(eq(articleId), any(CurrentUser.class))).willReturn(true);
 
         // When & Then
         mockMvc.perform(post("/api/articles/{articleId}/like", articleId))
@@ -565,7 +572,7 @@ class ArticleControllerTest {
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.message").value("点赞成功"));
 
-        then(articleService).should().likeArticle(eq(articleId));
+        then(articleService).should().likeArticle(eq(articleId), any(CurrentUser.class));
     }
 
     @Test
@@ -583,7 +590,7 @@ class ArticleControllerTest {
     void testLikeArticle_AlreadyLiked() throws Exception {
         // Given
         Long articleId = 1L;
-        given(articleService.likeArticle(eq(articleId))).willReturn(false);
+        given(articleService.likeArticle(eq(articleId), any(CurrentUser.class))).willReturn(false);
 
         // When & Then
         mockMvc.perform(post("/api/articles/{articleId}/like", articleId))
@@ -591,7 +598,7 @@ class ArticleControllerTest {
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.message").value("请勿重复点赞"));
 
-        then(articleService).should().likeArticle(eq(articleId));
+        then(articleService).should().likeArticle(eq(articleId), any(CurrentUser.class));
     }
 
     @Test

@@ -1,6 +1,9 @@
 /**
  * 文章全局 store。
- * - 缓存已加载的文章交互状态，避免首页/分类页重复请求
+ * - 状态归属：列表数据由 `hooks/useArticles`（useArticleList / useAuthorArticles）
+ *   在请求成功后统一 hydrate，页面不得自行调用 hydrateList 或写入列表数据。
+ * - articleMap 只保存跨页共享的交互快照（点赞数 / 评论数 / isLiked），
+ *   用于详情页点赞后同步列表卡片上的计数。
  * - 点赞状态跨页面同步（详情页点赞后，列表卡片上的点赞数也能立即更新）
  */
 import { create } from 'zustand'
