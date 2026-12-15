@@ -1,6 +1,6 @@
 # 个人博客系统前端 · Model 层框架
 
-基于后端 `openapi.yaml`（v1.0.0）生成的 React + TypeScript 数据模型层与 API 客户端。
+基于后端 `openapi.yaml`（v1.1.1）生成的 React + TypeScript 数据模型层与 API 客户端。
 遵循 `skills/frontend.md` 目录约定：API 客户端位于 `src/api/`，共享类型位于 `src/types/`。
 
 ## 目录结构
