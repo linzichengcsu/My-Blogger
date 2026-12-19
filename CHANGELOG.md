@@ -245,3 +245,44 @@
 - README 补充项目被 [XERJ Corpus Hub](https://hub.xerj.org/corpus/linzichengcsu--my-blogger) 收录的链接
 - 新增 `docs/mobile-development-plan.md` 移动端开发规划
 - 同步 `openapi.yaml` 与 Swagger（`OpenApiConfig`）中的 API 版本号至 1.1.1
+
+## [1.2.0] - 2026-12-19
+
+本版本新增用户社交能力：关注 / 粉丝关系与站内私信，并把关注、私信事件纳入统一通知体系。
+
+### ✨ 新增功能
+
+**用户关注**
+- 新增关注关系接口：`POST` / `DELETE /api/users/{userId}/follow` 关注 / 取消关注（幂等）、`GET /api/users/{userId}/follow-status` 查询关系与计数、`GET /api/users/{userId}/followers` 与 `/following` 分页获取粉丝 / 关注列表（公开可读）
+- 新增 `FollowController` / `FollowService` / `UserFollowRepository`；用户资料 `UserProfileDTO` 新增 `followingCount`，`followerCount` 不再固定为占位值 0
+- 他人主页新增「关注 / 取消关注」按钮，并展示文章、评论、关注、粉丝四项计数
+- 个人中心新增「关注」「粉丝」标签页，分页展示用户信息、关注时间与回关状态
+
+**站内私信**
+- 新增 `PrivateMessageController` / `PrivateMessageService`：会话列表、会话详情、发送私信、同步私信记录、已同步记录查询（`/api/messages/**` 需登录）
+- 从他人主页点击「私信」以新窗口打开 `/messages/:publicId`，页面轮询刷新实时会话
+- 发送规则：双方存在任一方向的关注关系时可自由发送；未互关时对方回复前只能发送 1 条；单条消息上限 1000 字符，单会话内存保留最近 200 条
+- 隐私约束：私信正文在用户主动点击「同步私信记录」并在确认框中同意前仅保存在服务端内存，不写入数据库；同步后每个用户各存一份属于自己的会话快照，仅本人可见
+- 「我的私信」页面支持会话切换、未互关提示、发送限制说明与已同步记录查看
+
+**通知**
+- 通知类型新增 `FOLLOW` / `PRIVATE_MESSAGE`：被关注、收到私信时写入铃铛通知，私信通知正文不包含任何私信内容
+
+### 🔧 优化变更
+
+- 用户列表与用户主页批量统计粉丝数 / 关注数，避免逐用户查询造成 N+1
+- 请求日志脱敏字段补充 `content`，避免私信正文写入日志
+
+### 🗄 数据库迁移
+
+- 新增 Flyway 迁移 `V10__create_follows_and_private_messages.sql`：`user_follows`（关注方 + 被关注方联合主键，附带关注时间与双向索引）、`user_private_messages`（同步发起者 + 会话对方联合主键，仅保存用户主动同步的会话快照）
+
+### 🧪 测试覆盖
+
+- 新增 `FollowServiceTest`、`PrivateMessageServiceTest` 单元测试，覆盖关注幂等、自关注拦截、私信发送限制与同步落库
+
+### 📖 新增文档
+
+- 同步 `openapi.yaml` 与 Swagger（`OpenApiConfig`）中的 API 版本号至 1.2.0
+
+[1.2.0]: https://github.com/linzichengcsu/My-Personal-Blogger/releases/tag/v1.2.0
