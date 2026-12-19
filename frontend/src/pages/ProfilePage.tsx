@@ -30,9 +30,12 @@ import {
   DeleteOutlined,
   EditOutlined,
   FolderOpenOutlined,
+  MessageOutlined,
   PlusOutlined,
   SendOutlined,
   UploadOutlined,
+  UserAddOutlined,
+  UserDeleteOutlined,
 } from '@ant-design/icons'
 import { useNavigate, useParams } from 'react-router-dom'
 import ArticleCard from '@/components/ArticleCard'
@@ -40,20 +43,26 @@ import {
   archiveArticle,
   changeMyPassword,
   deleteArticle,
+  followUser,
   getArticlesByAuthor,
+  getFollowers,
+  getFollowing,
+  getFollowStatus,
   getUserProfileByPublicId,
   publishArticle,
+  unfollowUser,
   updateMyInfo,
   uploadFile,
 } from '@/api'
 import { ApiError } from '@/api/request'
-import { useAuthStore } from '@/stores'
-import type { UserPasswordChangeRequest, UserUpdateRequest } from '@/types'
+import { useAuthStore, useArticleStore } from '@/stores'
+import type { FollowStatusDTO, FollowUserDTO, UserPasswordChangeRequest, UserUpdateRequest } from '@/types'
 import { ROUTES } from '@/constants/routes'
 import { ARTICLE_STATUS_META } from '@/constants/status'
 import { NEW_PASSWORD_RULES, PASSWORD_PLACEHOLDER } from '@/constants/validation'
 import { useAsyncAction } from '@/hooks/useAsyncAction'
 import { useAsyncData } from '@/hooks/useAsyncData'
+import { usePagedRequest } from '@/hooks/usePagedRequest'
 import { useAuthorArticles } from '@/hooks/useArticles'
 import { useMyCategories } from '@/hooks/useMyCategories'
 import { displayName, fileUrl, formatDate, formatDateTime } from '@/utils'
@@ -87,8 +96,64 @@ function PublicProfile({ publicId }: { publicId: string }) {
   const profile = data?.[0] ?? null
   const articles = data?.[1] ?? null
 
+  const [followStatus, setFollowStatus] = useState<FollowStatusDTO | null>(null)
+  const [followLoading, setFollowLoading] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    if (!profile?.id) {
+      setFollowStatus(null)
+      return
+    }
+    getFollowStatus(profile.id)
+      .then((status) => {
+        if (active) setFollowStatus(status)
+      })
+      .catch(() => {
+        // 未登录或网络异常时保持默认展示
+      })
+    return () => {
+      active = false
+    }
+  }, [profile?.id])
+
+  const toggleFollow = async () => {
+    if (!me) {
+      message.info('登录后才能关注')
+      navigate(ROUTES.login)
+      return
+    }
+    if (!profile?.id) return
+    setFollowLoading(true)
+    try {
+      const status = followStatus?.following
+        ? await unfollowUser(profile.id)
+        : await followUser(profile.id)
+      setFollowStatus(status)
+      message.success(status.following ? '已关注' : '已取消关注')
+    } catch (err) {
+      message.error(err instanceof ApiError ? err.message : '操作失败')
+    } finally {
+      setFollowLoading(false)
+    }
+  }
+
+  const openChat = () => {
+    if (!me) {
+      message.info('登录后才能私信')
+      navigate(ROUTES.login)
+      return
+    }
+    if (!profile?.publicId) return
+    window.open(ROUTES.message(profile.publicId), '_blank', 'noopener,noreferrer')
+  }
+
   if (loading) return <Skeleton active />
   if (!profile) return <Card><Empty description="用户不存在" /></Card>
+
+  const isSelf = me?.id === profile.id
+  const followerCount = followStatus?.followerCount ?? profile.followerCount ?? 0
+  const followingCount = followStatus?.followingCount ?? profile.followingCount ?? 0
 
   return (
     <Row gutter={24}>
@@ -105,14 +170,29 @@ function PublicProfile({ publicId }: { publicId: string }) {
           <Space size={24} style={{ justifyContent: 'center' }}>
             <div><Text strong>{profile.articleCount ?? 0}</Text><br /><Text type="secondary">文章</Text></div>
             <div><Text strong>{profile.commentCount ?? 0}</Text><br /><Text type="secondary">评论</Text></div>
-            <div><Text strong>{profile.followerCount ?? 0}</Text><br /><Text type="secondary">粉丝</Text></div>
+            <div><Text strong>{followingCount}</Text><br /><Text type="secondary">关注</Text></div>
+            <div><Text strong>{followerCount}</Text><br /><Text type="secondary">粉丝</Text></div>
           </Space>
           <Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0, fontSize: 12 }}>
             加入于 {formatDate(profile.createdAt)}
           </Paragraph>
-          {me?.id === profile.id && (
-            <Button style={{ marginTop: 16 }} onClick={() => navigate(ROUTES.profile)}>编辑我的资料</Button>
-          )}
+          <Space style={{ marginTop: 16 }} wrap>
+            {isSelf ? (
+              <Button onClick={() => navigate(ROUTES.profile)}>编辑我的资料</Button>
+            ) : (
+              <>
+                <Button
+                  type={followStatus?.following ? 'default' : 'primary'}
+                  icon={followStatus?.following ? <UserDeleteOutlined /> : <UserAddOutlined />}
+                  loading={followLoading}
+                  onClick={() => void toggleFollow()}
+                >
+                  {followStatus?.following ? '取消关注' : '关注'}
+                </Button>
+                <Button icon={<MessageOutlined />} onClick={openChat}>私信</Button>
+              </>
+            )}
+          </Space>
         </Card>
       </Col>
       <Col xs={24} md={17}>
@@ -141,6 +221,11 @@ function MyProfile() {
   const navigate = useNavigate()
   const [profileForm] = Form.useForm<UserUpdateRequest>()
   const [pwdForm] = Form.useForm<UserPasswordChangeRequest>()
+
+  const { data: followStatus } = useAsyncData(
+    async () => (user?.id ? getFollowStatus(user.id) : null),
+    [user?.id],
+  )
 
   useEffect(() => {
     if (user) profileForm.setFieldsValue({ displayName: user.displayName ?? '', bio: user.bio ?? '', avatar: user.avatar ?? '' })
@@ -202,6 +287,8 @@ function MyProfile() {
             <Descriptions.Item label="文章">{user.articleCount ?? 0}</Descriptions.Item>
             <Descriptions.Item label="评论">{user.commentCount ?? 0}</Descriptions.Item>
             <Descriptions.Item label="收藏">{user.favoriteCount ?? 0}</Descriptions.Item>
+            <Descriptions.Item label="关注">{followStatus?.followingCount ?? 0}</Descriptions.Item>
+            <Descriptions.Item label="粉丝">{followStatus?.followerCount ?? 0}</Descriptions.Item>
             <Descriptions.Item label="上次登录">{formatDate(user.lastLoginAt)}</Descriptions.Item>
           </Descriptions>
         </Card>
@@ -219,6 +306,16 @@ function MyProfile() {
                 key: 'categories',
                 label: '收藏夹',
                 children: <MyCategoriesTab />,
+              },
+              {
+                key: 'following',
+                label: `关注${followStatus ? ` ${followStatus.followingCount}` : ''}`,
+                children: <FollowListTab userId={user.id!} type="following" />,
+              },
+              {
+                key: 'followers',
+                label: `粉丝${followStatus ? ` ${followStatus.followerCount}` : ''}`,
+                children: <FollowListTab userId={user.id!} type="followers" />,
               },
               {
                 key: 'profile',
@@ -290,6 +387,7 @@ function MyProfile() {
 
 function MyArticlesTab({ userId, navigate }: { userId: number; navigate: ReturnType<typeof useNavigate> }) {
   const { data: articles, loading, page, setPage, reload } = useAuthorArticles(userId)
+  const articleMap = useArticleStore((s) => s.articleMap)
   const { run } = useAsyncAction((err) =>
     message.error(err instanceof ApiError ? err.message : '操作失败'),
   )
@@ -341,8 +439,18 @@ function MyArticlesTab({ userId, navigate }: { userId: number; navigate: ReturnT
               description={
                 <Space size={12} style={{ fontSize: 12 }}>
                   <span>{formatDateTime(article.createdAt)}</span>
-                  <span>点赞 {article.likeCount ?? 0}</span>
-                  <span>评论 {article.commentCount ?? 0}</span>
+                  <span>
+                    点赞{' '}
+                    {(article.id != null ? articleMap[article.id]?.likeCount : undefined)
+                      ?? article.likeCount
+                      ?? 0}
+                  </span>
+                  <span>
+                    评论{' '}
+                    {(article.id != null ? articleMap[article.id]?.commentCount : undefined)
+                      ?? article.commentCount
+                      ?? 0}
+                  </span>
                 </Space>
               }
             />
@@ -463,6 +571,70 @@ function MyCategoriesTab() {
         </Card>
       </Col>
     </Row>
+  )
+}
+
+/* ---------------- 关注 / 粉丝列表标签页 ---------------- */
+
+function FollowListTab({ userId, type }: { userId: number; type: 'followers' | 'following' }) {
+  const navigate = useNavigate()
+  const { data, loading, page, setPage } = usePagedRequest<FollowUserDTO>(
+    (currentPage, size) =>
+      type === 'followers'
+        ? getFollowers(userId, { page: currentPage, size })
+        : getFollowing(userId, { page: currentPage, size }),
+    { pageSize: 10, deps: [userId, type] },
+  )
+
+  if (loading) return <Skeleton active />
+  if (!data || data.content.length === 0) {
+    return (
+      <Empty
+        image={Empty.PRESENTED_IMAGE_SIMPLE}
+        description={type === 'followers' ? '还没有粉丝' : '还没有关注任何人'}
+      />
+    )
+  }
+
+  return (
+    <>
+      <List
+        dataSource={data.content}
+        renderItem={(item) => (
+          <List.Item key={item.id}>
+            <List.Item.Meta
+              avatar={
+                <Avatar src={fileUrl(item.avatar)} style={{ backgroundColor: '#fa541c' }}>
+                  {displayName(item.displayName, item.username).slice(0, 1)}
+                </Avatar>
+              }
+              title={
+                <Space size={8}>
+                  <a onClick={() => item.publicId && navigate(ROUTES.user(item.publicId))}>
+                    {displayName(item.displayName, item.username)}
+                  </a>
+                  {item.followedByMe && <Tag color="orange">已关注</Tag>}
+                </Space>
+              }
+              description={
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  {item.bio || '这个人很神秘'} · 关注于 {formatDate(item.followedAt)}
+                </Text>
+              }
+            />
+          </List.Item>
+        )}
+      />
+      <div style={{ textAlign: 'center', marginTop: 16 }}>
+        <Pagination
+          current={page + 1}
+          pageSize={data.size}
+          total={data.totalElements}
+          showSizeChanger={false}
+          onChange={(p) => setPage(p - 1)}
+        />
+      </div>
+    </>
   )
 }
 

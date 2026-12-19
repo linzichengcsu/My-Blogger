@@ -31,6 +31,10 @@ public class Notification extends BaseEntity {
         LIKE_ARTICLE,
         /** 你的评论被点赞 */
         LIKE_COMMENT,
+        /** 有新用户关注了你 */
+        FOLLOW,
+        /** 你收到了一条新私信 */
+        PRIVATE_MESSAGE,
         /** 系统通知（sender 为 null） */
         SYSTEM
     }

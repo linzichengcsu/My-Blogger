@@ -25,6 +25,8 @@ const TYPE_ICON: Record<string, string> = {
   REPLY: '↩️',
   LIKE_ARTICLE: '❤️',
   LIKE_COMMENT: '👍',
+  FOLLOW: '👤',
+  PRIVATE_MESSAGE: '✉️',
   SYSTEM: '📢',
 }
 
@@ -53,6 +55,8 @@ export default function NotificationBell() {
     setOpen(nextOpen)
     if (nextOpen) {
       void fetchList()
+      // 打开铃铛时顺手刷新未读数，关注/私信通知无需等到 60s 轮询
+      void fetchCounts(true)
     }
   }
 
@@ -69,7 +73,11 @@ export default function NotificationBell() {
     if (!n.isRead && n.id) {
       void markOneRead(n.id)
     }
-    if (n.articlePublicId) {
+    if (n.type === 'FOLLOW' && n.sender?.publicId) {
+      window.open(ROUTES.user(n.sender.publicId), '_blank', 'noopener')
+    } else if (n.type === 'PRIVATE_MESSAGE' && n.sender?.publicId) {
+      window.open(ROUTES.message(n.sender.publicId), '_blank', 'noopener')
+    } else if (n.articlePublicId) {
       window.open(ROUTES.article(n.articlePublicId), '_blank', 'noopener')
     }
     setOpen(false)

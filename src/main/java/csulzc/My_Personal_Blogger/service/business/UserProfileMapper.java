@@ -14,9 +14,6 @@ import csulzc.My_Personal_Blogger.domain.entity.User;
  */
 public final class UserProfileMapper {
 
-    /** 暂未实现关注关系，粉丝数固定为 0（与历史行为一致）。*/
-    private static final long NO_FOLLOWER_FEATURE = 0L;
-
     private UserProfileMapper() {
     }
 
@@ -44,17 +41,21 @@ public final class UserProfileMapper {
     /**
      * 映射用户公开资料并填充统计字段（用户主页 / 用户列表使用）。
      *
-     * @param articleCount  该用户的文章数
-     * @param commentCount  该用户的评论数
+     * @param articleCount   该用户的文章数
+     * @param commentCount   该用户的评论数
+     * @param followerCount  该用户的粉丝数
+     * @param followingCount 该用户关注的人数
      */
-    public static UserProfileDTO toProfile(User user, long articleCount, long commentCount) {
+    public static UserProfileDTO toProfile(User user, long articleCount, long commentCount,
+                                           long followerCount, long followingCount) {
         UserProfileDTO dto = toProfile(user);
         if (dto == null) {
             return null;
         }
         dto.setArticleCount(articleCount);
         dto.setCommentCount(commentCount);
-        dto.setFollowerCount(NO_FOLLOWER_FEATURE);
+        dto.setFollowerCount(followerCount);
+        dto.setFollowingCount(followingCount);
         return dto;
     }
 }

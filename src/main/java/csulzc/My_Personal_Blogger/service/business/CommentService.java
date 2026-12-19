@@ -16,6 +16,7 @@ import csulzc.My_Personal_Blogger.security.AuthorizationGuard;
 import csulzc.My_Personal_Blogger.security.CurrentUser;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -63,6 +64,7 @@ public class CommentService {
      * 创建评论（包括回复）
      */
     @Transactional(timeout = 30)
+    @CacheEvict(cacheNames = "article:list", allEntries = true)
     public CommentDTO createComment(Long articleId, CommentCreateRequest request, CurrentUser currentUser) {
         Article article = articleRepository.findById(articleId)
                 .orElseThrow(() -> new EntityNotFoundException("文章不存在"));
@@ -129,6 +131,7 @@ public class CommentService {
      * 删除评论
      */
     @Transactional(timeout = 30)
+    @CacheEvict(cacheNames = "article:list", allEntries = true)
     public void deleteComment(Long commentId, CurrentUser currentUser) {
         Comment comment = commentRepository.findById(commentId)
                 .orElseThrow(() -> new EntityNotFoundException("评论不存在"));
@@ -147,6 +150,7 @@ public class CommentService {
      * 批量删除指定 ID 的评论（大列表按批执行，避免超长 IN 子句）
      */
     @Transactional(timeout = 60)
+    @CacheEvict(cacheNames = "article:list", allEntries = true)
     public int batchDeleteComments(List<Long> commentIds) {
         if (commentIds == null || commentIds.isEmpty()) {
             return 0;

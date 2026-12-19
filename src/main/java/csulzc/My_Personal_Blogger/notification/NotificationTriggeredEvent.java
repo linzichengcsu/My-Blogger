@@ -123,6 +123,43 @@ public class NotificationTriggeredEvent extends ApplicationEvent {
         );
     }
 
+    /** 用户 A 关注了用户 B */
+    public static NotificationTriggeredEvent ofFollow(Object source,
+                                                      Long followeeId,
+                                                      Long followerId) {
+        return new NotificationTriggeredEvent(
+                source,
+                followeeId,
+                followerId,
+                NotificationType.FOLLOW,
+                "你收到了新的关注",
+                "关注了你",
+                null,
+                null
+        );
+    }
+
+    /**
+     * 用户 A 给用户 B 发送了私信。
+     *
+     * <p>注意：通知正文只包含固定提示，不写入任何私信内容，
+     * 私信正文仍需用户主动「同步私信记录」后才会落库。</p>
+     */
+    public static NotificationTriggeredEvent ofPrivateMessage(Object source,
+                                                              Long receiverId,
+                                                              Long senderId) {
+        return new NotificationTriggeredEvent(
+                source,
+                receiverId,
+                senderId,
+                NotificationType.PRIVATE_MESSAGE,
+                "你收到了一条新私信",
+                "点击查看会话并回复",
+                null,
+                null
+        );
+    }
+
     private static String truncate(String text) {
         if (text == null) return "";
         return text.length() > 120 ? text.substring(0, 120) + "…" : text;

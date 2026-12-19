@@ -16,7 +16,7 @@ public class NotificationDTO {
 
     private Long id;
 
-    /** COMMENT / REPLY / LIKE_ARTICLE / LIKE_COMMENT / SYSTEM */
+    /** COMMENT / REPLY / LIKE_ARTICLE / LIKE_COMMENT / FOLLOW / PRIVATE_MESSAGE / SYSTEM */
     private String type;
 
     private String title;

@@ -5,6 +5,7 @@ import csulzc.My_Personal_Blogger.api.dto.user.*;
 import csulzc.My_Personal_Blogger.domain.entity.User;
 import csulzc.My_Personal_Blogger.repository.ArticleRepository;
 import csulzc.My_Personal_Blogger.repository.CommentRepository;
+import csulzc.My_Personal_Blogger.repository.UserFollowRepository;
 import csulzc.My_Personal_Blogger.repository.UserRepository;
 import csulzc.My_Personal_Blogger.security.JwtTokenProvider;
 import csulzc.My_Personal_Blogger.security.AuthorizationGuard;
@@ -38,6 +39,7 @@ public class UserService {
     private final UserRepository userRepository;
     private final ArticleRepository articleRepository;
     private final CommentRepository commentRepository;
+    private final UserFollowRepository userFollowRepository;
     private final JwtTokenProvider jwtTokenProvider;
     private final AuthorizationGuard authorizationGuard;
     private final JwtBlacklistService jwtBlacklistService;
@@ -349,9 +351,11 @@ public class UserService {
 
         Map<Long, Long> articleCounts = loadArticleCounts(userPage.getContent());
         Map<Long, Long> commentCounts = loadCommentCounts(userPage.getContent());
+        Map<Long, Long> followerCounts = loadFollowerCounts(userPage.getContent());
+        Map<Long, Long> followingCounts = loadFollowingCounts(userPage.getContent());
 
         List<UserProfileDTO> dtos = userPage.getContent().stream()
-                .map(user -> convertToProfileDTO(user, articleCounts, commentCounts))
+                .map(user -> convertToProfileDTO(user, articleCounts, commentCounts, followerCounts, followingCounts))
                 .collect(Collectors.toList());
 
         return PageResponseDTO.<UserProfileDTO>builder()
@@ -388,9 +392,11 @@ public class UserService {
 
         Map<Long, Long> articleCounts = loadArticleCounts(userPage.getContent());
         Map<Long, Long> commentCounts = loadCommentCounts(userPage.getContent());
+        Map<Long, Long> followerCounts = loadFollowerCounts(userPage.getContent());
+        Map<Long, Long> followingCounts = loadFollowingCounts(userPage.getContent());
 
         List<UserProfileDTO> dtos = userPage.getContent().stream()
-                .map(user -> convertToProfileDTO(user, articleCounts, commentCounts))
+                .map(user -> convertToProfileDTO(user, articleCounts, commentCounts, followerCounts, followingCounts))
                 .collect(Collectors.toList());
 
         return PageResponseDTO.<UserProfileDTO>builder()
@@ -488,23 +494,29 @@ public class UserService {
     }
 
     /**
-     * 转换为用户资料 DTO（单用户场景：固定 2 次 count 查询）
+     * 转换为用户资料 DTO（单用户场景：固定 4 次 count 查询）
      */
     private UserProfileDTO convertToProfileDTO(User user) {
         return UserProfileMapper.toProfile(user,
                 articleRepository.countByAuthor(user),
-                commentRepository.countByCommenter(user));
+                commentRepository.countByCommenter(user),
+                userFollowRepository.countByFolloweeId(user.getId()),
+                userFollowRepository.countByFollowerId(user.getId()));
     }
 
     /**
-     * 转换为用户资料 DTO（列表场景：文章数/评论数由批量查询预加载）
+     * 转换为用户资料 DTO（列表场景：文章数/评论数/关注数由批量查询预加载）
      */
     private UserProfileDTO convertToProfileDTO(User user,
                                               Map<Long, Long> articleCounts,
-                                              Map<Long, Long> commentCounts) {
+                                              Map<Long, Long> commentCounts,
+                                              Map<Long, Long> followerCounts,
+                                              Map<Long, Long> followingCounts) {
         return UserProfileMapper.toProfile(user,
                 articleCounts.getOrDefault(user.getId(), 0L),
-                commentCounts.getOrDefault(user.getId(), 0L));
+                commentCounts.getOrDefault(user.getId(), 0L),
+                followerCounts.getOrDefault(user.getId(), 0L),
+                followingCounts.getOrDefault(user.getId(), 0L));
     }
 
     /**
@@ -540,6 +552,30 @@ public class UserService {
             return Map.of();
         }
         return articleRepository.sumLikeCountByAuthorIds(userIds).stream()
+                .collect(Collectors.toMap(row -> (Long) row[0], row -> ((Number) row[1]).longValue()));
+    }
+
+    /**
+     * 批量查询粉丝数：userId -> count
+     */
+    private Map<Long, Long> loadFollowerCounts(List<User> users) {
+        List<Long> userIds = users.stream().map(User::getId).toList();
+        if (userIds.isEmpty()) {
+            return Map.of();
+        }
+        return userFollowRepository.countFollowersByFolloweeIds(userIds).stream()
+                .collect(Collectors.toMap(row -> (Long) row[0], row -> ((Number) row[1]).longValue()));
+    }
+
+    /**
+     * 批量查询关注数：userId -> count
+     */
+    private Map<Long, Long> loadFollowingCounts(List<User> users) {
+        List<Long> userIds = users.stream().map(User::getId).toList();
+        if (userIds.isEmpty()) {
+            return Map.of();
+        }
+        return userFollowRepository.countFollowingByFollowerIds(userIds).stream()
                 .collect(Collectors.toMap(row -> (Long) row[0], row -> ((Number) row[1]).longValue()));
     }
 

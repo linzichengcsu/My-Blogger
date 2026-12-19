@@ -77,11 +77,13 @@ function CommentItem({
   articleId,
   canManage,
   reload,
+  onChanged,
 }: {
   comment: CommentDTO
   articleId: number
   canManage: boolean
   reload: () => void
+  onChanged?: () => void
 }) {
   const user = useAuthStore((s) => s.user)
   const isAdmin = useAuthStore((s) => s.isAdmin)
@@ -118,6 +120,7 @@ function CommentItem({
     setText('')
     setShowEditor(false)
     reload()
+    onChanged?.()
   }
 
   return (
@@ -145,6 +148,7 @@ function CommentItem({
                   await deleteComment(comment.id!)
                   message.success('已删除')
                   reload()
+                  onChanged?.()
                   return true
                 })
               }
@@ -192,7 +196,9 @@ export default function ArticleDetailPage() {
   const patchArticle = useArticleStore((s) => s.patchArticle)
   const refreshNotifications = useNotificationStore((s) => s.refresh)
 
-  const [articlePatch, setArticlePatch] = useState<Partial<Pick<ArticleDetailDTO, 'isLiked' | 'likeCount'>> | null>(null)
+  const [articlePatch, setArticlePatch] = useState<Partial<
+    Pick<ArticleDetailDTO, 'isLiked' | 'likeCount' | 'commentCount'>
+  > | null>(null)
   const [commentText, setCommentText] = useState('')
 
   const { data: loadedArticle, loading } = useAsyncData(
@@ -259,6 +265,22 @@ export default function ArticleDetailPage() {
     setCommentText('')
     setCommentPage(0)
     reloadComments()
+    void syncCommentCount()
+  }
+
+  /** 评论增删后回读最新评论数，同时同步到全局 store（首页/作者文章列表） */
+  const syncCommentCount = async () => {
+    if (!articlePublicId) return
+    try {
+      const fresh = await getArticleByPublicId(articlePublicId)
+      if (fresh.commentCount == null) return
+      setArticlePatch((prev) => ({ ...(prev ?? {}), commentCount: fresh.commentCount }))
+      if (fresh.id != null) {
+        patchArticle(fresh.id, { commentCount: fresh.commentCount })
+      }
+    } catch {
+      // 计数同步失败不阻断评论操作
+    }
   }
 
   if (loading) {
@@ -368,7 +390,7 @@ export default function ArticleDetailPage() {
             {comments && comments.content.length > 0 ? (
               <>
                 {comments.content.map((c) => (
-                  <CommentItem key={c.id} comment={c} articleId={articleId} canManage={isAdmin} reload={reloadComments} />
+                  <CommentItem key={c.id} comment={c} articleId={articleId} canManage={isAdmin} reload={reloadComments} onChanged={syncCommentCount} />
                 ))}
                 {comments.totalPages > 1 && (
                   <Pagination

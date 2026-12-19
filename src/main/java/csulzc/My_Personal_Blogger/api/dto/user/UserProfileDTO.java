@@ -22,4 +22,5 @@ public class UserProfileDTO {
     private Long articleCount;
     private Long commentCount;
     private Long followerCount;
+    private Long followingCount;
 }
