@@ -11,6 +11,7 @@ import {
   EditOutlined,
   LoginOutlined,
   LogoutOutlined,
+  MessageOutlined,
   SearchOutlined,
   SettingOutlined,
   UserOutlined,
@@ -52,6 +53,7 @@ export default function SiteLayout() {
 
   const userMenu: MenuProps['items'] = [
     { key: 'profile', icon: <UserOutlined />, label: '个人中心' },
+    { key: 'messages', icon: <MessageOutlined />, label: '我的私信' },
     { key: 'write', icon: <EditOutlined />, label: '写文章' },
     ...(isAdmin
       ? [{ type: 'divider' as const }, { key: 'admin', icon: <SettingOutlined />, label: '管理后台' }]
@@ -63,6 +65,7 @@ export default function SiteLayout() {
   const onUserMenuClick: MenuProps['onClick'] = ({ key }) => {
     if (key === 'logout') logout()
     else if (key === 'profile') navigate(ROUTES.profile)
+    else if (key === 'messages') navigate(ROUTES.messages)
     else if (key === 'write') navigate(ROUTES.write)
     else if (key === 'admin') navigate(ROUTES.admin)
   }
@@ -107,6 +110,9 @@ export default function SiteLayout() {
             <>
               <Button type="primary" ghost icon={<EditOutlined />} onClick={() => navigate(ROUTES.write)}>
                 写文章
+              </Button>
+              <Button icon={<MessageOutlined />} onClick={() => navigate(ROUTES.messages)}>
+                私信
               </Button>
               {isAdmin && (
                 <Button icon={<AppstoreOutlined />} onClick={() => navigate(ROUTES.admin)}>

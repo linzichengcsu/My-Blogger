@@ -1,11 +1,11 @@
 /**
  * 登录 / 注册 / 忘记密码（同一文件导出三个页面，减少层级）。
- * 居中卡片式布局，注册成功后自动登录并跳转回来源页。
+ * 居中卡片式布局，登录/注册成功后统一进入首页。
  */
 import { useEffect, useState } from 'react'
 import { BookOutlined, LockOutlined, MailOutlined, SafetyOutlined, UserOutlined } from '@ant-design/icons'
 import { Button, Card, Form, Input, message, Steps, Typography } from 'antd'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { forgotPassword, register, sendPasswordResetCode } from '@/api'
 import { ApiError } from '@/api/request'
 import { useAuthStore } from '@/stores'
@@ -34,17 +34,16 @@ function AuthCard({ title, children, footer }: { title: string; children: React.
 
 export function LoginPage() {
   const navigate = useNavigate()
-  const location = useLocation()
   const login = useAuthStore((s) => s.login)
   const [loading, setLoading] = useState(false)
-  const from = (location.state as { from?: string } | null)?.from ?? ROUTES.home
 
   const onFinish = async (values: UserLoginRequest) => {
     setLoading(true)
     try {
       await login(values)
       message.success('登录成功')
-      navigate(from, { replace: true })
+      // 登录后固定回到首页，不回到上次访问/退出的页面
+      navigate(ROUTES.home, { replace: true })
     } catch (err) {
       message.error(err instanceof ApiError ? err.message : '登录失败，请重试')
     } finally {

@@ -12,6 +12,8 @@ export const ROUTES = {
   forgotPassword: '/forgot-password',
   article: (publicId: string) => `/articles/${publicId}`,
   user: (publicId: string) => `/u/${publicId}`,
+  messages: '/messages',
+  message: (publicId: string) => `/messages/${publicId}`,
   profile: '/profile',
   write: '/write',
   edit: (publicId: string) => `/edit/${publicId}`,

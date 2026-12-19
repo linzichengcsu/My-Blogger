@@ -35,7 +35,7 @@ public class RequestLogAspect {
     private static final int MAX_PARAM_LENGTH = 500;
 
     private static final Pattern SENSITIVE_FIELD_PATTERN = Pattern.compile(
-            "(?i)(\"(?:password|oldPassword|newPassword|refreshToken|token|base64Data)\"\\s*:\\s*\")(.*?)(\")");
+            "(?i)(\"(?:password|oldPassword|newPassword|refreshToken|token|base64Data|content)\"\\s*:\\s*\")(.*?)(\")");
 
     private final ObjectMapper objectMapper;
 

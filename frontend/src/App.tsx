@@ -18,6 +18,7 @@ import { ForgotPasswordPage, LoginPage, RegisterPage } from '@/pages/AuthPage'
 import HomePage from '@/pages/HomePage'
 import ArticleDetailPage from '@/pages/ArticleDetailPage'
 import ProfilePage from '@/pages/ProfilePage'
+import MessagesPage from '@/pages/MessagesPage'
 import WritePage from '@/pages/WritePage'
 import AdminLayout from '@/pages/admin/AdminLayout'
 import DashboardPage from '@/pages/admin/DashboardPage'
@@ -119,6 +120,8 @@ export default function App() {
 
                 <Route element={<RequireAuth />}>
                   <Route path="profile" element={<ProfilePage />} />
+                  <Route path="messages" element={<MessagesPage />} />
+                  <Route path="messages/:publicId" element={<MessagesPage />} />
                   <Route path="write" element={<WritePage />} />
                   <Route path="edit/:id" element={<WritePage />} />
 

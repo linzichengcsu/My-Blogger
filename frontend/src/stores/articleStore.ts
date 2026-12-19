@@ -15,6 +15,9 @@ export interface ArticleInteraction {
   likeCount?: number
   isLiked?: boolean
   commentCount?: number
+  /** 本会话内由用户操作更新过的计数，避免列表重新加载时被缓存旧值覆盖 */
+  likeCountLocal?: boolean
+  commentCountLocal?: boolean
 }
 
 interface ArticleState {
@@ -33,10 +36,17 @@ export const useArticleStore = create<ArticleState>((set) => ({
   patchArticle: (id, patch) => {
     set((s) => {
       const existing = s.articleMap[id]
+      const next: ArticleInteraction = { ...(existing ?? { id }), ...patch }
+      if (patch.likeCount !== undefined) {
+        next.likeCountLocal = true
+      }
+      if (patch.commentCount !== undefined) {
+        next.commentCountLocal = true
+      }
       return {
         articleMap: {
           ...s.articleMap,
-          [id]: { ...(existing ?? { id }), ...patch },
+          [id]: next,
         },
       }
     })
@@ -50,8 +60,11 @@ export const useArticleStore = create<ArticleState>((set) => ({
         const existing = next[a.id]
         next[a.id] = {
           id: a.id,
-          likeCount: a.likeCount,
-          commentCount: a.commentCount,
+          // 用户刚在详情页点过赞/发过评论时，列表缓存可能仍是旧值，优先保留本地结果
+          likeCount: existing?.likeCountLocal ? existing.likeCount : a.likeCount,
+          commentCount: existing?.commentCountLocal ? existing.commentCount : a.commentCount,
+          likeCountLocal: existing?.likeCountLocal,
+          commentCountLocal: existing?.commentCountLocal,
           // 列表接口不返回 isLiked，保留已有值避免覆盖详情页刚同步的状态
           isLiked: existing?.isLiked,
         }

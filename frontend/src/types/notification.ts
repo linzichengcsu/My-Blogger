@@ -4,7 +4,14 @@
 import type { UserProfileDTO } from './user'
 
 /** 通知类型枚举（后端 NotificationType） */
-export type NotificationType = 'COMMENT' | 'REPLY' | 'LIKE_ARTICLE' | 'LIKE_COMMENT' | 'SYSTEM'
+export type NotificationType =
+  | 'COMMENT'
+  | 'REPLY'
+  | 'LIKE_ARTICLE'
+  | 'LIKE_COMMENT'
+  | 'FOLLOW'
+  | 'PRIVATE_MESSAGE'
+  | 'SYSTEM'
 
 /** 通知卡片 */
 export interface NotificationDTO {

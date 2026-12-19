@@ -43,6 +43,7 @@ export interface UserProfileDTO {
   articleCount?: number
   commentCount?: number
   followerCount?: number
+  followingCount?: number
 }
 
 /** 用户活动统计 */

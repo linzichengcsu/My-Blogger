@@ -7,12 +7,18 @@ import { CommentOutlined, LikeOutlined } from '@ant-design/icons'
 import { Link } from 'react-router-dom'
 import type { ArticleListItemDTO } from '@/types'
 import { ROUTES } from '@/constants/routes'
+import { useArticleStore } from '@/stores'
 import { displayName, fileUrl, formatDateTime, truncate } from '@/utils'
 
 const { Text } = Typography
 
 export default function ArticleCard({ article }: { article: ArticleListItemDTO }) {
   const author = article.author
+  const interaction = useArticleStore((s) =>
+    article.id == null ? undefined : s.articleMap[article.id],
+  )
+  const likeCount = interaction?.likeCount ?? article.likeCount ?? 0
+  const commentCount = interaction?.commentCount ?? article.commentCount ?? 0
   return (
     <Card hoverable size="small" styles={{ body: { padding: 16 } }} style={{ marginBottom: 16 }}>
       {/* 顶部：头像 + 作者名 + 创建时间 */}
@@ -63,10 +69,10 @@ export default function ArticleCard({ article }: { article: ArticleListItemDTO }
             <span style={{ marginLeft: 'auto' }}>
               <Space size={12}>
                 <Text type="secondary">
-                  <LikeOutlined /> {article.likeCount ?? 0}
+                  <LikeOutlined /> {likeCount}
                 </Text>
                 <Text type="secondary">
-                  <CommentOutlined /> {article.commentCount ?? 0}
+                  <CommentOutlined /> {commentCount}
                 </Text>
               </Space>
             </span>
