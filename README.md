@@ -11,13 +11,13 @@
 [![Redis](https://img.shields.io/badge/Redis-7.4-%23ea527f)](https://redis.io/)
 [![ElasticSearch](https://img.shields.io/badge/ElasticSearch-9.4.5-%230057b7)](https://www.elastic.co/cn/)
 [![License](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
-[![Release](https://img.shields.io/badge/release-v1.1.1-green)](https://github.com/linzichengcsu/My-Blogger/releases)
+[![Release](https://img.shields.io/badge/release-v1.2.0-green)](https://github.com/linzichengcsu/My-Blogger/releases)
 [![CI](https://github.com/linzichengcsu/My-Blogger/actions/workflows/backend-test.yml/badge.svg)](https://github.com/linzichengcsu/My-Blogger/actions/workflows/backend-test.yml)
 
-行吟博客 —— 基于 **Spring Boot 4.1.1** 与 **React 19** 构建的博客项目，提供用户认证、评论、文件上传评论、文件上传、管理后台等完整博客能力。目前项目已被收录到[XERJ Corpus Hub](https://hub.xerj.org/corpus/linzichengcsu--my-blogger)，为[XERJ](https://xerj.org/)提供数据支持。
+行吟博客 —— 基于 **Spring Boot 4.1.1** 与 **React 19** 构建的博客项目，提供用户认证、文章与评论、标签与通知、关注 / 粉丝、站内私信、文件上传、管理后台等完整博客能力。目前项目已被收录到[XERJ Corpus Hub](https://hub.xerj.org/corpus/linzichengcsu--my-blogger)，为[XERJ](https://xerj.org/)提供数据支持。
 
 
-> **当前状态**：✅ v1.1.1 已公开发布，支持生产环境 Docker 部署。
+> **当前状态**：✅ v1.2.0 已公开发布，支持生产环境 Docker 部署。
 > **下一步规划**：考察微博、CSDN、掘金等博客类平台的功能，前后端同步调整代码。
 
 ---
@@ -50,6 +50,14 @@
 - [x] 仅凭 Token 的 `/me` 个人中心：查询 / 修改信息 / 修改密码
 - [x] 用户启停、锁定 / 解锁、软删除等管理能力
 - [x] 密码 BCrypt 加密 + 复杂度校验
+
+**社交互动**
+
+- [x] 用户关注 / 取消关注（幂等），个人主页展示关注与粉丝计数
+- [x] 个人中心「关注」「粉丝」标签页，分页浏览并展示回关状态
+- [x] 站内私信：新窗口会话、轮询刷新，未互关时对方回复前仅可发送 1 条
+- [x] 私信隐私保护：正文默认仅存服务端内存，用户主动「同步私信记录」并确认后才落库
+- [x] 关注 / 私信事件接入站内通知（私信通知不含正文）
 
 **内容管理**
 
@@ -202,11 +210,12 @@ docker compose down
 
 | 模块 | 前缀 | 说明 |
 |---|---|---|
-| 用户 | `/api/users` | 注册、登录、刷新、`/me` 个人中心、用户管理（部分 ADMIN） |
+| 用户 | `/api/users` | 注册、登录、刷新、`/me` 个人中心、关注 / 粉丝、用户管理（部分 ADMIN） |
 | 文章 | `/api/articles` | CRUD、发布 / 归档、搜索、批量操作、点赞 / 浏览 |
 | 标签 | `/api/tags` | 标签 CRUD、公开浏览、文章标签关联 |
 | 分类 | `/api/categories` | 分类 CRUD |
 | 评论 | `/api/comments` | 评论 / 回复、审核、批量操作 |
+| 私信 | `/api/messages` | 会话列表、发送私信、同步私信记录（需登录） |
 | 通知 | `/api/notifications` | 未读数、列表、标记已读 |
 | 文件 | `/api/files` | 上传、Base64 转换、本地 / MinIO 双存储 |
 | 管理端 | `/api/admin` | 看板统计（ADMIN） |
@@ -263,7 +272,7 @@ src/main/java/csulzc/My_Personal_Blogger\
 ├── api/ # DTO（article/category/comment/user/dashboard）+ 统一响应与全局异常\
 ├── aspect/ # AOP 请求日志切面（含敏感脱敏） \
 ├── config/ # 安全、CORS、Redis、JWT、OpenAPI、文件存储、管理员初始化\
-├── controller/ # REST 控制器（users/articles/categories/comments/files/admin） \
+├── controller/ # REST 控制器（users/follows/messages/articles/categories/comments/files/admin） \
 ├── domain/entity/ # JPA 实体（User/Article/Category/Comment/Admin + BaseEntity）\
 ├── repository/ # Spring Data JPA 仓储层 \
 ├── search/ # ElasticSearch 索引层 \
@@ -320,6 +329,7 @@ frontend/src\
 - 10月10日：进行了全面的慢SQL排查与优化，系统响应速度提升明显
 - 10月15日：完成了项目主体的Docker镜像部署和容器化，确保了项目的一致性和可移植性
 - 11月3日：补齐社区文档（CODE_OF_CONDUCT / SECURITY / CONTRIBUTING）、配置分支保护规则与安全扫描（Dependabot + Secret scanning），加固开发环境 JWT 密钥配置，正式发布 v1.0.0
+- 12月19日：新增关注 / 粉丝与站内私信功能，发布 v1.2.0
 
 ## 🐞 已知问题及解决规划
 
