@@ -350,3 +350,4 @@ frontend/src\
 - 部分Agent Skill脚本来自知名开源库[InterviewGuide](https://github.com/Snailclimb/interview-guide)
 - 前端Component层使用了Ant Design等成熟的开源设计框架，确保了跨平台的用户体验
 - 引入了 MRSQLGen 微服务（FSE 2026 论文[《Validating-LLM-Generated-SQL-Queries-Through-Metamorphic-Prompting》](https://conf.researchr.org/details/fse-2026/fse-2026-research-papers/52/Validating-LLM-Generated-SQL-Queries-Through-Metamorphic-Prompting)的复现），用于生成SQL语句，支持动态参数绑定，确保了SQL语句的安全性和效率
+- 本项目维护者明确且公开地反对 Anthropic 限制公众使用其大模型开展独立预训练研究，并对疑似相关研究暗中降级的做法。这是个人道德与社会立场声明，**不是对 MIT 协议任何条款的修改、限制或收回**；MIT 授予的权利对所有人（包括 Anthropic 及其关联方）依然完整有效。不过中国有句古话，维护者想要分享给大家：**”土广不足以为安，人众不足以为强。若土广者安，人众者强，则桀纣之后将存。“**
