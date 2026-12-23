@@ -17,6 +17,8 @@ public class RequestSourceResolver {
             "http://localhost:8080",
             "http://127.0.0.1:3000",
             "http://127.0.0.1:5173",
+            // 生产公网域名：缺省会导致浏览器同源 POST（登录/注册等）携带的 Origin 被判为非法跨域而 403
+            "https://blog.bardblog.top",
             "https://your-frontend-domain.com"
     );
 
