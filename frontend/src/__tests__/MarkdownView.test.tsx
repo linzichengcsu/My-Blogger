@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import MarkdownView from '@/components/MarkdownView'
 
 describe('MarkdownView', () => {
@@ -39,5 +40,16 @@ describe('MarkdownView', () => {
 
     expect(screen.getByText('pnpm test')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: '文档' })).toHaveAttribute('href', 'https://example.com')
+  })
+
+  it('点击正文图片打开全屏预览，关闭后恢复', async () => {
+    const user = userEvent.setup()
+    render(<MarkdownView content={'![示意图](https://example.com/cover.png)'} />)
+
+    await user.click(screen.getByRole('img', { name: '示意图' }))
+    expect(screen.getByRole('dialog', { name: '图片预览' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: '关闭图片预览' }))
+    expect(screen.queryByRole('dialog', { name: '图片预览' })).not.toBeInTheDocument()
   })
 })

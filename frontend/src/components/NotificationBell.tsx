@@ -11,7 +11,7 @@ import dayjs from 'dayjs'
 import relativeTime from 'dayjs/plugin/relativeTime'
 import 'dayjs/locale/zh-cn'
 import { useNotificationStore } from '@/stores'
-import { ROUTES } from '@/constants/routes'
+import { NOTIFICATION_TYPE_ICON, notificationTarget } from '@/constants/notifications'
 import { fileUrl } from '@/utils'
 
 dayjs.extend(relativeTime)
@@ -19,16 +19,7 @@ dayjs.locale('zh-cn')
 
 const { Text } = Typography
 
-/** 通知类型的图标前缀（纯文本 emoji，比引入 @ant-design/icons 更轻量） */
-const TYPE_ICON: Record<string, string> = {
-  COMMENT: '💬',
-  REPLY: '↩️',
-  LIKE_ARTICLE: '❤️',
-  LIKE_COMMENT: '👍',
-  FOLLOW: '👤',
-  PRIVATE_MESSAGE: '✉️',
-  SYSTEM: '📢',
-}
+const TYPE_ICON = NOTIFICATION_TYPE_ICON
 
 export default function NotificationBell() {
   const [open, setOpen] = useState(false)
@@ -73,12 +64,9 @@ export default function NotificationBell() {
     if (!n.isRead && n.id) {
       void markOneRead(n.id)
     }
-    if (n.type === 'FOLLOW' && n.sender?.publicId) {
-      window.open(ROUTES.user(n.sender.publicId), '_blank', 'noopener')
-    } else if (n.type === 'PRIVATE_MESSAGE' && n.sender?.publicId) {
-      window.open(ROUTES.message(n.sender.publicId), '_blank', 'noopener')
-    } else if (n.articlePublicId) {
-      window.open(ROUTES.article(n.articlePublicId), '_blank', 'noopener')
+    const target = notificationTarget(n)
+    if (target) {
+      window.open(target, '_blank', 'noopener')
     }
     setOpen(false)
   }, [markOneRead])

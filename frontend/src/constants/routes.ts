@@ -7,6 +7,8 @@
  */
 export const ROUTES = {
   home: '/',
+  search: '/search',
+  notifications: '/notifications',
   login: '/login',
   register: '/register',
   forgotPassword: '/forgot-password',

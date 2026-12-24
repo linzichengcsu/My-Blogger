@@ -5,7 +5,7 @@
  * - 实时消息只保存在服务端内存，页面轮询获取
  * - 只有用户点击「同步私信记录」并在确认框中同意后，会话快照才写入数据库
  */
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Alert,
   Avatar,
@@ -38,6 +38,7 @@ import {
 } from '@/api'
 import { ApiError } from '@/api/request'
 import { ROUTES } from '@/constants/routes'
+import { useIsMobile } from '@/hooks/useBreakpoint'
 import type {
   ConversationDTO,
   ConversationSummaryDTO,
@@ -79,6 +80,8 @@ function MessageBubble({ item }: { item: PrivateMessageDTO }) {
 export default function MessagesPage() {
   const { publicId: peerPublicId } = useParams<{ publicId: string }>()
   const navigate = useNavigate()
+  const isMobile = useIsMobile()
+  const messageScrollRef = useRef<HTMLDivElement | null>(null)
 
   const [peer, setPeer] = useState<UserProfileDTO | null>(null)
   const [peerLoading, setPeerLoading] = useState(Boolean(peerPublicId))
@@ -160,6 +163,14 @@ export default function MessagesPage() {
     const timer = window.setInterval(loadLists, 8000)
     return () => window.clearInterval(timer)
   }, [loadLists])
+
+  // 新消息到达后只滚动会话容器，避免把整页带走
+  const messageCount = conversation?.messages?.length ?? 0
+  useEffect(() => {
+    const el = messageScrollRef.current
+    if (!el) return
+    el.scrollTop = el.scrollHeight
+  }, [messageCount])
 
   const openChat = (publicId?: string) => {
     if (!publicId) return
@@ -282,7 +293,13 @@ export default function MessagesPage() {
     if (!peerPublicId) {
       return (
         <Card>
-          <Empty description="从左侧选择会话，或从用户主页点击「私信」发起聊天" />
+          <Empty
+            description={
+              isMobile
+                ? '从会话列表选择联系人，或在用户主页点击「私信」发起聊天'
+                : '从左侧选择会话，或从用户主页点击「私信」发起聊天'
+            }
+          />
         </Card>
       )
     }
@@ -301,17 +318,23 @@ export default function MessagesPage() {
     return (
       <Card
         title={
-          <Space>
+          <Space size={8} wrap>
             <Avatar src={fileUrl(peer.avatar)} style={{ backgroundColor: '#fa541c' }}>
               {displayName(peer.displayName, peer.username).slice(0, 1)}
             </Avatar>
             <span>{displayName(peer.displayName, peer.username)}</span>
-            <Tag color={connected ? 'green' : 'default'}>{connected ? '已建立关注关系' : '未互相关注'}</Tag>
+            {!isMobile && (
+              <Tag color={connected ? 'green' : 'default'}>{connected ? '已建立关注关系' : '未互相关注'}</Tag>
+            )}
           </Space>
         }
         extra={
-          <Button icon={<MessageOutlined />} onClick={() => navigate(ROUTES.user(peer.publicId ?? ''))}>
-            查看主页
+          <Button
+            icon={<MessageOutlined />}
+            aria-label="查看主页"
+            onClick={() => navigate(ROUTES.user(peer.publicId ?? ''))}
+          >
+            {isMobile ? null : '查看主页'}
           </Button>
         }
       >
@@ -320,13 +343,13 @@ export default function MessagesPage() {
         ) : (
           <>
             <div
-              style={{
-                height: 380,
-                overflowY: 'auto',
-                background: '#fafafa',
-                borderRadius: 8,
-                padding: 12,
-              }}
+              ref={messageScrollRef}
+              className={isMobile ? 'mobile-message-scroll' : undefined}
+              style={
+                isMobile
+                  ? undefined
+                  : { height: 380, overflowY: 'auto', background: '#fafafa', borderRadius: 8, padding: 12 }
+              }
             >
               {messages.length > 0 ? (
                 messages.map((item) => <MessageBubble key={item.id} item={item} />)
@@ -334,7 +357,7 @@ export default function MessagesPage() {
                 <Empty
                   image={Empty.PRESENTED_IMAGE_SIMPLE}
                   description="还没有消息，打个招呼吧"
-                  style={{ marginTop: 96 }}
+                  style={{ marginTop: isMobile ? 48 : 96 }}
                 />
               )}
             </div>
@@ -352,11 +375,11 @@ export default function MessagesPage() {
               />
             )}
 
-            <div style={{ marginTop: 12 }}>
+            <div className={isMobile ? 'mobile-message-composer' : undefined} style={{ marginTop: 12 }}>
               <Input.TextArea
                 value={content}
                 onChange={(e) => setContent(e.target.value)}
-                rows={3}
+                rows={isMobile ? 2 : 3}
                 maxLength={1000}
                 showCount
                 disabled={!canSend || sending}
@@ -368,11 +391,20 @@ export default function MessagesPage() {
                   }
                 }}
               />
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: isMobile ? 'column' : 'row',
+                  justifyContent: 'space-between',
+                  alignItems: isMobile ? 'stretch' : 'center',
+                  gap: 8,
+                  marginTop: 8,
+                }}
+              >
                 <Text type="secondary" style={{ fontSize: 12 }}>
                   私信默认仅保存在本次会话中；只有点击「同步私信记录」并确认后才会写入数据库。
                 </Text>
-                <Space>
+                <Space wrap>
                   <Popconfirm
                     title="同步私信记录"
                     description="确认后会把当前会话内容保存到服务器数据库，仅你本人可见；不点击则不会存储任何私信内容。"
@@ -403,10 +435,18 @@ export default function MessagesPage() {
 
   return (
     <>
-      <Row gutter={24}>
-        <Col xs={24} md={9}>{renderSidebar()}</Col>
-        <Col xs={24} md={15}>{renderChat()}</Col>
-      </Row>
+      {isMobile ? (
+        peerPublicId ? (
+          renderChat()
+        ) : (
+          renderSidebar()
+        )
+      ) : (
+        <Row gutter={24}>
+          <Col xs={24} md={9}>{renderSidebar()}</Col>
+          <Col xs={24} md={15}>{renderChat()}</Col>
+        </Row>
+      )}
 
       <Modal
         open={syncedOpen}
@@ -427,14 +467,19 @@ export default function MessagesPage() {
               同步于 {formatDateTime(syncedDetail.syncedAt)} · 共 {syncedDetail.messageCount} 条 · 仅本人可见
             </Text>
             <div
-              style={{
-                height: 360,
-                overflowY: 'auto',
-                background: '#fafafa',
-                borderRadius: 8,
-                padding: 12,
-                marginTop: 12,
-              }}
+              className={isMobile ? 'mobile-message-scroll' : undefined}
+              style={
+                isMobile
+                  ? { marginTop: 12 }
+                  : {
+                      height: 360,
+                      overflowY: 'auto',
+                      background: '#fafafa',
+                      borderRadius: 8,
+                      padding: 12,
+                      marginTop: 12,
+                    }
+              }
             >
               {(syncedDetail.messages ?? []).map((item) => (
                 <MessageBubble key={item.id} item={item} />

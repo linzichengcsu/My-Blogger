@@ -26,5 +26,10 @@ export default defineConfig(({ mode }) => {
         },
       },
     },
+    build: {
+      // 路由已按页面懒加载，Vite/Rollup 会自动把各页面实际用到的依赖拆成共享 chunk；
+      // 这里不再手动合并 vendor，避免把只在文章详情/写作页使用的 Markdown 依赖带入首屏。
+      chunkSizeWarningLimit: 1200,
+    },
   }
 })

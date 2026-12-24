@@ -641,3 +641,143 @@ SERVER_FORWARD_HEADERS_STRATEGY: framework
 - 只暴露 80（Tunnel 回源用）与 SSH；MinIO 9001、Mailpit 1025/8025 保持绑定 `127.0.0.1`；
 - SSH 改密钥登录并禁用密码；
 - 定期 `mysqldump` 备份到虚拟机之外。
+
+---
+
+## 十九、本地版本更新推送到服务器的标准流程
+
+本节把“代码推送”和“服务器发布”分成两个阶段：本地先形成可追溯的 Git 提交，服务器再检出同一提交并重建应用镜像。日常更新只替换 `blog` / `web` 容器，**不删除 MySQL、Redis、ES、MinIO 容器及其命名卷，不重建 Cloudflare Tunnel**。
+
+路径与版本约定如下，换环境时只替换对应值：
+
+| 项目 | 约定值 |
+|---|---|
+| 本地仓库 | `C:\Users\hw\Desktop\My-Blogger\My-Blogger\My-Blogger` |
+| 本地与服务器发布分支 | `develop` |
+| 远程仓库 | `origin` |
+| 服务器 | `hw@192.168.116.128` |
+| 服务器源码目录 | `~/apps/My-Blogger` |
+| 服务器 Compose 目录 | `~/apps/My-Blogger/deploy` |
+
+> 若服务器源码来自第十三节的压缩包，该目录没有 `.git`，不能直接执行 `git pull`。首次应先备份现有 `deploy/.env`，在 `~/apps` 下用 `git clone` 建立新工作树并切换到 `develop`，恢复 `.env` 后再替换旧源码目录。`.env`、Cloudflare 凭据和服务器私有配置不得随压缩包或 Git 提交覆盖。
+
+### 19.1 本地检查、提交并推送
+
+在宿主机 PowerShell 执行：
+
+```powershell
+cd C:\Users\hw\Desktop\My-Blogger\My-Blogger\My-Blogger
+git status --short --branch
+git diff --check
+git diff
+```
+
+先完成与本次改动对应的本地测试或构建，确认没有把 `target/`、`frontend/node_modules/`、`frontend/dist/`、日志、上传文件、`.env` 或其他凭据加入提交。然后按文件显式暂存，不直接使用 `git add .`：
+
+```powershell
+git add <本次修改的文件>
+git diff --cached --check
+git diff --cached
+git commit -m "清晰描述本次变更"
+git pull --rebase origin develop
+git push origin develop
+git rev-parse --short HEAD
+```
+
+记录最后输出的短 SHA，记为 `<发布SHA>`。若 `pull --rebase` 出现冲突，先解决冲突并完成 rebase，确认测试仍通过后再推送；不要用强制推送覆盖远程分支。
+
+### 19.2 服务器更新前检查与版本对齐
+
+从宿主机登录服务器：
+
+```powershell
+ssh hw@192.168.116.128
+```
+
+以下命令改在 Ubuntu 虚拟机执行：
+
+```bash
+cd ~/apps/My-Blogger
+git status --short --branch
+git rev-parse --short HEAD
+docker compose -f deploy/docker-compose.yml ps
+```
+
+记录这里的旧短 SHA，记为 `<回滚SHA>`。若 Git 显示已跟踪文件有本地修改，先核对并妥善处理，**不要直接 `git reset --hard` 或强行覆盖**；`deploy/.env` 应保持在服务器本地且权限为 `600`。
+
+若本次包含数据库迁移，更新前先备份：
+
+```bash
+cd ~/apps/My-Blogger/deploy
+docker compose exec -T mysql sh -c \
+  'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction csulzc_blogdb_prod' \
+  > "$HOME/blog-before-$(date +%Y%m%d-%H%M%S).sql"
+```
+
+确认备份文件非空后，再拉取指定发布版本：
+
+```bash
+cd ~/apps/My-Blogger
+git pull --ff-only origin develop
+git rev-parse --short HEAD
+```
+
+服务器输出必须与 19.1 的 `<发布SHA>` 一致。`--ff-only` 可避免服务器产生意外合并提交；若命令被拒绝，停止发布并先排查分支分叉。
+
+### 19.3 按需重建并替换应用容器
+
+前后端都有改动，或无法确认影响面时，统一重建两个应用服务：
+
+```bash
+cd ~/apps/My-Blogger/deploy
+docker compose build blog web
+docker compose up -d --no-deps --force-recreate blog web
+```
+
+确认只改了一端时，可将两条命令末尾的服务名缩减为 `blog` 或 `web`。日常更新不需要 `--no-cache`；只有构建缓存损坏或依赖层异常时才单独使用。`--no-deps` 用于避免应用更新连带重建中间件，`--force-recreate` 用于确保新镜像和 Compose 配置实际生效。
+
+以下操作不属于常规应用更新，必须单独评估影响面：修改 `deploy/es/Dockerfile`、升级 MySQL/Redis/ES/MinIO 镜像、调整命名卷、执行数据库结构迁移或修改 Cloudflare 配置。
+
+**任何时候都不要用 `docker compose down -v`、`docker volume rm` 或带 `--volumes` 的清理命令处理发布失败**，这些命令可能删除数据库、索引、对象存储和用户上传数据。
+
+### 19.4 发布验收
+
+先在服务器确认容器、日志和本机回源：
+
+```bash
+cd ~/apps/My-Blogger/deploy
+docker compose ps
+docker compose logs --tail=200 blog
+curl -fsS http://127.0.0.1/actuator/health
+curl -I http://127.0.0.1/
+systemctl is-active cloudflared
+```
+
+验收标准：`blog` 为 `healthy`，`web` 为 `running`，MySQL/Redis/ES 保持正常；日志没有 Flyway 迁移失败、Bean 创建失败或持续异常；健康接口返回 `{"status":"UP"}`；首页返回 200 或预期跳转；`cloudflared` 为 `active`。
+
+再从宿主机 PowerShell 验证公网链路：
+
+```powershell
+curl.exe -I https://blog.bardblog.top
+curl.exe -fsS https://blog.bardblog.top/actuator/health
+```
+
+最后在浏览器验证本次实际改动对应的页面与操作，例如登录、发布/浏览文章、图片上传或搜索。只看首页 200 不能证明本次功能更新成功。
+
+### 19.5 回滚与收尾
+
+小问题优先在本地修复，或使用 `git revert <问题提交>` 生成新的回滚提交，再按 19.1–19.4 发布，避免直接改写共享分支历史。
+
+需要立即恢复旧应用时，在服务器按更新前记录的 `<回滚SHA>` 临时检出并重建：
+
+```bash
+cd ~/apps/My-Blogger
+git switch --detach <回滚SHA>
+cd deploy
+docker compose build blog web
+docker compose up -d --no-deps --force-recreate blog web
+```
+
+回滚后重复 19.4 验收。临时回滚会进入 detached HEAD 状态，下次正常发布前先 `git switch develop`，再执行 `git pull --ff-only origin develop`。
+
+若新版本已经执行过数据库迁移，回滚代码前必须确认迁移是否可逆；不可逆迁移不能仅靠切回旧提交解决，应使用更新前备份制定恢复方案。发布稳定后，可清理不再需要的旧构建缓存，但不得清理仍在使用的镜像和命名卷。

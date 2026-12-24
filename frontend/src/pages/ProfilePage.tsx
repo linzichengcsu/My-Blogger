@@ -30,6 +30,7 @@ import {
   DeleteOutlined,
   EditOutlined,
   FolderOpenOutlined,
+  LogoutOutlined,
   MessageOutlined,
   PlusOutlined,
   SendOutlined,
@@ -37,8 +38,9 @@ import {
   UserAddOutlined,
   UserDeleteOutlined,
 } from '@ant-design/icons'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import ArticleCard from '@/components/ArticleCard'
+import MobileArticleCard from '@/components/mobile/MobileArticleCard'
 import {
   archiveArticle,
   changeMyPassword,
@@ -56,7 +58,13 @@ import {
 } from '@/api'
 import { ApiError } from '@/api/request'
 import { useAuthStore, useArticleStore } from '@/stores'
-import type { FollowStatusDTO, FollowUserDTO, UserPasswordChangeRequest, UserUpdateRequest } from '@/types'
+import type {
+  ArticleListItemDTO,
+  FollowStatusDTO,
+  FollowUserDTO,
+  UserPasswordChangeRequest,
+  UserUpdateRequest,
+} from '@/types'
 import { ROUTES } from '@/constants/routes'
 import { ARTICLE_STATUS_META } from '@/constants/status'
 import { NEW_PASSWORD_RULES, PASSWORD_PLACEHOLDER } from '@/constants/validation'
@@ -65,6 +73,8 @@ import { useAsyncData } from '@/hooks/useAsyncData'
 import { usePagedRequest } from '@/hooks/usePagedRequest'
 import { useAuthorArticles } from '@/hooks/useArticles'
 import { useMyCategories } from '@/hooks/useMyCategories'
+import { useIsMobile } from '@/hooks/useBreakpoint'
+import { compressImage } from '@/lib/image'
 import { displayName, fileUrl, formatDate, formatDateTime } from '@/utils'
 
 /** customRequest 入参类型，直接从 antd 推导，避免依赖 rc-upload 内部路径 */
@@ -76,6 +86,8 @@ const { Title, Paragraph, Text } = Typography
 
 function PublicProfile({ publicId }: { publicId: string }) {
   const navigate = useNavigate()
+  const location = useLocation()
+  const isMobile = useIsMobile()
   const me = useAuthStore((s) => s.user)
   const [page, setPage] = useState(0)
 
@@ -120,7 +132,7 @@ function PublicProfile({ publicId }: { publicId: string }) {
   const toggleFollow = async () => {
     if (!me) {
       message.info('登录后才能关注')
-      navigate(ROUTES.login)
+      navigate(ROUTES.login, { state: { from: location.pathname } })
       return
     }
     if (!profile?.id) return
@@ -141,11 +153,14 @@ function PublicProfile({ publicId }: { publicId: string }) {
   const openChat = () => {
     if (!me) {
       message.info('登录后才能私信')
-      navigate(ROUTES.login)
+      navigate(ROUTES.login, { state: { from: location.pathname } })
       return
     }
     if (!profile?.publicId) return
-    window.open(ROUTES.message(profile.publicId), '_blank', 'noopener,noreferrer')
+    const target = ROUTES.message(profile.publicId)
+    // 移动端留在当前标签页，避免浏览器拦截/多标签切换
+    if (isMobile) navigate(target)
+    else window.open(target, '_blank', 'noopener,noreferrer')
   }
 
   if (loading) return <Skeleton active />
@@ -176,7 +191,7 @@ function PublicProfile({ publicId }: { publicId: string }) {
           <Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0, fontSize: 12 }}>
             加入于 {formatDate(profile.createdAt)}
           </Paragraph>
-          <Space style={{ marginTop: 16 }} wrap>
+          <Space style={{ marginTop: 16 }} wrap className="mobile-profile-actions">
             {isSelf ? (
               <Button onClick={() => navigate(ROUTES.profile)}>编辑我的资料</Button>
             ) : (
@@ -199,9 +214,22 @@ function PublicProfile({ publicId }: { publicId: string }) {
         <Title level={5}>TA 的文章</Title>
         {articles?.content.length ? (
           <>
-            {articles.content.map((a) => <ArticleCard key={a.id} article={a} />)}
+            {articles.content.map((a) =>
+              isMobile ? (
+                <MobileArticleCard key={a.id} article={a} />
+              ) : (
+                <ArticleCard key={a.id} article={a} />
+              ),
+            )}
             <div style={{ textAlign: 'center' }}>
-              <Pagination current={page + 1} pageSize={articles.size} total={articles.totalElements} showSizeChanger={false} onChange={(p) => setPage(p - 1)} />
+              <Pagination
+              current={page + 1}
+              pageSize={articles.size}
+              total={articles.totalElements}
+              showSizeChanger={false}
+              simple={isMobile}
+              onChange={(p) => setPage(p - 1)}
+            />
             </div>
           </>
         ) : (
@@ -218,7 +246,9 @@ function MyProfile() {
   const user = useAuthStore((s) => s.user)
   const setUser = useAuthStore((s) => s.setUser)
   const refreshUser = useAuthStore((s) => s.refreshUser)
+  const logout = useAuthStore((s) => s.logout)
   const navigate = useNavigate()
+  const isMobile = useIsMobile()
   const [profileForm] = Form.useForm<UserUpdateRequest>()
   const [pwdForm] = Form.useForm<UserPasswordChangeRequest>()
 
@@ -242,7 +272,9 @@ function MyProfile() {
   )
 
   const customUpload = async (option: UploadRequestOption) => {
-    const res = await runUpload(() => uploadFile(option.file as File))
+    const original = option.file as File
+    // 头像不需要原图分辨率，移动端上传前压缩到 1024px 以内
+    const res = await runUpload(async () => uploadFile(await compressImage(original, { maxEdge: 1024 })))
     if (!res) return
     profileForm.setFieldValue('avatar', res.fileUrl ?? res.fileName ?? '')
     setUser(user ? { ...user, avatar: res.fileUrl ?? res.fileName } : user)
@@ -280,8 +312,12 @@ function MyProfile() {
           </Avatar>
           <Title level={4} style={{ margin: '12px 0 0' }}>{displayName(user.displayName, user.username)}</Title>
           <Space style={{ marginTop: 8 }}>
-            <Tag color={user.status === 'ACTIVE' ? 'green' : 'default'}>{user.status}</Tag>
-            <Tag color="orange">{user.role}</Tag>
+            <Tag color={user.status === 'ACTIVE' ? 'green' : 'default'}>
+              {user.status === 'ACTIVE' ? '正常' : user.status === 'LOCKED' ? '已锁定' : '未激活'}
+            </Tag>
+            <Tag color="orange">
+              {user.role === 'SUPER_ADMIN' ? '超级管理员' : user.role === 'ADMIN' ? '管理员' : '普通用户'}
+            </Tag>
           </Space>
           <Descriptions column={1} size="small" style={{ marginTop: 16, textAlign: 'left' }}>
             <Descriptions.Item label="文章">{user.articleCount ?? 0}</Descriptions.Item>
@@ -291,11 +327,27 @@ function MyProfile() {
             <Descriptions.Item label="粉丝">{followStatus?.followerCount ?? 0}</Descriptions.Item>
             <Descriptions.Item label="上次登录">{formatDate(user.lastLoginAt)}</Descriptions.Item>
           </Descriptions>
+          {isMobile && (
+            <Button
+              danger
+              block
+              icon={<LogoutOutlined />}
+              style={{ marginTop: 16 }}
+              onClick={() => {
+                logout()
+                navigate(ROUTES.login, { replace: true })
+              }}
+            >
+              退出登录
+            </Button>
+          )}
         </Card>
       </Col>
       <Col xs={24} md={16}>
         <Card>
           <Tabs
+            className="mobile-tabs-scroll"
+            tabBarGutter={12}
             items={[
               {
                 key: 'articles',
@@ -309,12 +361,12 @@ function MyProfile() {
               },
               {
                 key: 'following',
-                label: `关注${followStatus ? ` ${followStatus.followingCount}` : ''}`,
+                label: '关注',
                 children: <FollowListTab userId={user.id!} type="following" />,
               },
               {
                 key: 'followers',
-                label: `粉丝${followStatus ? ` ${followStatus.followerCount}` : ''}`,
+                label: '粉丝',
                 children: <FollowListTab userId={user.id!} type="followers" />,
               },
               {
@@ -388,6 +440,7 @@ function MyProfile() {
 function MyArticlesTab({ userId, navigate }: { userId: number; navigate: ReturnType<typeof useNavigate> }) {
   const { data: articles, loading, page, setPage, reload } = useAuthorArticles(userId)
   const articleMap = useArticleStore((s) => s.articleMap)
+  const isMobile = useIsMobile()
   const { run } = useAsyncAction((err) =>
     message.error(err instanceof ApiError ? err.message : '操作失败'),
   )
@@ -407,58 +460,93 @@ function MyArticlesTab({ userId, navigate }: { userId: number; navigate: ReturnT
     return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="还没有文章，去写一篇吧" />
   }
 
+  const renderActions = (article: ArticleListItemDTO) =>
+    [
+      <Button key="edit" size="small" icon={<EditOutlined />} onClick={() => navigate(ROUTES.edit(article.publicId ?? ''))}>编辑</Button>,
+      article.status !== 'RELEASE' && (
+        <Button key="publish" size="small" type="link" icon={<SendOutlined />} onClick={() => act(() => publishArticle(article.id!), '已发布')}>发布</Button>
+      ),
+      article.status !== 'ARCHIVE' && (
+        <Button key="archive" size="small" type="link" icon={<FolderOpenOutlined />} onClick={() => act(() => archiveArticle(article.id!), '已归档')}>归档</Button>
+      ),
+      <Popconfirm key="del" title="确认删除这篇文章？" onConfirm={() => act(() => deleteArticle(article.id!), '已删除')}>
+        <Button size="small" type="link" danger icon={<DeleteOutlined />}>删除</Button>
+      </Popconfirm>,
+    ].filter(Boolean) as React.ReactNode[]
+
+  const renderMeta = (article: ArticleListItemDTO) => (
+    <Space size={12} style={{ fontSize: 12 }}>
+      <span>{formatDateTime(article.createdAt)}</span>
+      <span>
+        点赞{' '}
+        {(article.id != null ? articleMap[article.id]?.likeCount : undefined)
+          ?? article.likeCount
+          ?? 0}
+      </span>
+      <span>
+        评论{' '}
+        {(article.id != null ? articleMap[article.id]?.commentCount : undefined)
+          ?? article.commentCount
+          ?? 0}
+      </span>
+    </Space>
+  )
+
   return (
     <>
-      <List
-        dataSource={articles.content}
-        renderItem={(article) => (
-          <List.Item
-            key={article.id}
-            actions={[
-              <Button key="edit" size="small" icon={<EditOutlined />} onClick={() => navigate(ROUTES.edit(article.publicId ?? ''))}>编辑</Button>,
-              article.status !== 'RELEASE' && (
-                <Button key="publish" size="small" type="link" icon={<SendOutlined />} onClick={() => act(() => publishArticle(article.id!), '已发布')}>发布</Button>
-              ),
-              article.status !== 'ARCHIVE' && (
-                <Button key="archive" size="small" type="link" icon={<FolderOpenOutlined />} onClick={() => act(() => archiveArticle(article.id!), '已归档')}>归档</Button>
-              ),
-              <Popconfirm key="del" title="确认删除这篇文章？" onConfirm={() => act(() => deleteArticle(article.id!), '已删除')}>
-                <Button size="small" type="link" danger icon={<DeleteOutlined />}>删除</Button>
-              </Popconfirm>,
-            ].filter(Boolean) as React.ReactNode[]}
-          >
-            <List.Item.Meta
-              title={
-                <Space size={8}>
-                  <a onClick={() => navigate(ROUTES.article(article.publicId ?? ''))}>{article.title}</a>
-                  {article.status && (
-                    <Tag color={ARTICLE_STATUS_META[article.status]?.color}>{ARTICLE_STATUS_META[article.status]?.label}</Tag>
-                  )}
-                </Space>
-              }
-              description={
-                <Space size={12} style={{ fontSize: 12 }}>
-                  <span>{formatDateTime(article.createdAt)}</span>
-                  <span>
-                    点赞{' '}
-                    {(article.id != null ? articleMap[article.id]?.likeCount : undefined)
-                      ?? article.likeCount
-                      ?? 0}
-                  </span>
-                  <span>
-                    评论{' '}
-                    {(article.id != null ? articleMap[article.id]?.commentCount : undefined)
-                      ?? article.commentCount
-                      ?? 0}
-                  </span>
-                </Space>
-              }
-            />
-          </List.Item>
-        )}
-      />
+      {isMobile ? (
+        <div>
+          {articles.content.map((article) => (
+            <div key={article.id} className="mobile-card" style={{ padding: 12, marginBottom: 12 }}>
+              <Space size={8} wrap>
+                <a
+                  style={{ fontWeight: 600, wordBreak: 'break-word' }}
+                  onClick={() => navigate(ROUTES.article(article.publicId ?? ''))}
+                >
+                  {article.title}
+                </a>
+                {article.status && (
+                  <Tag color={ARTICLE_STATUS_META[article.status]?.color}>
+                    {ARTICLE_STATUS_META[article.status]?.label}
+                  </Tag>
+                )}
+              </Space>
+              <div style={{ margin: '8px 0' }}>{renderMeta(article)}</div>
+              <Space size={4} wrap>
+                {renderActions(article)}
+              </Space>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <List
+          dataSource={articles.content}
+          renderItem={(article) => (
+            <List.Item key={article.id} actions={renderActions(article)}>
+              <List.Item.Meta
+                title={
+                  <Space size={8}>
+                    <a onClick={() => navigate(ROUTES.article(article.publicId ?? ''))}>{article.title}</a>
+                    {article.status && (
+                      <Tag color={ARTICLE_STATUS_META[article.status]?.color}>{ARTICLE_STATUS_META[article.status]?.label}</Tag>
+                    )}
+                  </Space>
+                }
+                description={renderMeta(article)}
+              />
+            </List.Item>
+          )}
+        />
+      )}
       <div style={{ textAlign: 'center', marginTop: 16 }}>
-        <Pagination current={page + 1} pageSize={articles.size} total={articles.totalElements} showSizeChanger={false} onChange={(p) => setPage(p - 1)} />
+        <Pagination
+          current={page + 1}
+          pageSize={articles.size}
+          total={articles.totalElements}
+          showSizeChanger={false}
+          simple={isMobile}
+          onChange={(p) => setPage(p - 1)}
+        />
       </div>
     </>
   )
@@ -469,6 +557,7 @@ function MyArticlesTab({ userId, navigate }: { userId: number; navigate: ReturnT
 function MyCategoriesTab() {
   const [form] = Form.useForm<{ name: string; description?: string }>()
   const [searchKeyword, setSearchKeyword] = useState('')
+  const isMobile = useIsMobile()
 
   // 进入页面即加载本人创建的收藏夹，无需先搜索关键词
   const { list, loading, create, remove } = useMyCategories({
@@ -534,14 +623,24 @@ function MyCategoriesTab() {
           size="small"
           title="搜索收藏夹"
           extra={
+            isMobile ? undefined : (
+              <Input.Search
+                placeholder="输入关键词搜索"
+                allowClear
+                style={{ width: 200 }}
+                onSearch={(v) => setSearchKeyword(v.trim())}
+              />
+            )
+          }
+        >
+          {isMobile && (
             <Input.Search
               placeholder="输入关键词搜索"
               allowClear
-              style={{ width: 200 }}
+              style={{ width: '100%', marginBottom: 12 }}
               onSearch={(v) => setSearchKeyword(v.trim())}
             />
-          }
-        >
+          )}
           {loading ? (
             <Skeleton active />
           ) : filtered.length > 0 ? (
@@ -565,7 +664,7 @@ function MyCategoriesTab() {
           ) : (
             <Empty
               image={Empty.PRESENTED_IMAGE_SIMPLE}
-              description={list.length > 0 ? '未找到匹配的收藏夹' : '还没有收藏夹，先在左侧创建一个吧'}
+              description={list.length > 0 ? '未找到匹配的收藏夹' : isMobile ? '还没有收藏夹，先在上方创建一个吧' : '还没有收藏夹，先在左侧创建一个吧'}
             />
           )}
         </Card>
@@ -578,6 +677,7 @@ function MyCategoriesTab() {
 
 function FollowListTab({ userId, type }: { userId: number; type: 'followers' | 'following' }) {
   const navigate = useNavigate()
+  const isMobile = useIsMobile()
   const { data, loading, page, setPage } = usePagedRequest<FollowUserDTO>(
     (currentPage, size) =>
       type === 'followers'
@@ -631,6 +731,7 @@ function FollowListTab({ userId, type }: { userId: number; type: 'followers' | '
           pageSize={data.size}
           total={data.totalElements}
           showSizeChanger={false}
+          simple={isMobile}
           onChange={(p) => setPage(p - 1)}
         />
       </div>

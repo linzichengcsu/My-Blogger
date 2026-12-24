@@ -6,14 +6,24 @@
 ## 目录结构
 
 ```
-frontend/src\
-├── api/                      # 与后端的数据接口层
-├── components/               # 通用UI组件层
-├── constants/                # 全站路由路径常量
-├── context/                  # 登录态上下文
-├── pages/                    # 页面布局
-├── types/                    # 基本数据结构
-├── vite.config.ts            # 开发代理 /api → http://localhost:8080，并配置 '@' 别名
+frontend\
+├── public/                   # PWA manifest、Service Worker、图标、favicon
+├── scripts/                  # generate-pwa-icons.py（依赖 Pillow）
+├── src\
+│   ├── api/                  # 与后端的数据接口层
+│   ├── components/           # 通用 UI 组件
+│   │   └── mobile/           # 移动端专用组件（信息流卡片、分享、阅读进度）
+│   ├── constants/            # 路由、状态、通知元信息
+│   ├── hooks/                # 断点、无限滚动、通用请求等 Hook
+│   ├── layouts/              # MobileLayout（桌面外壳仍在 components/SiteLayout.tsx）
+│   ├── lib/                  # 浏览器端工具（图片压缩）
+│   ├── pages/                # 页面（mobile/ 下为移动端页面变体）
+│   ├── stores/               # Zustand 全局状态
+│   ├── styles/               # mobile.css（移动端设计令牌与全局样式）
+│   ├── types/                # 基本数据结构
+│   └── test/                 # Vitest 测试初始化
+├── vite.config.ts            # 开发代理 /api → http://localhost:8080，'@' 别名
+├── vitest.config.ts          # 单元测试配置
 ├── tsconfig.json             # 严格模式 + '@/*' 路径映射
 └── package.json
 ```
@@ -117,12 +127,22 @@ export default function ArticleListPage() {
 }
 ```
 
+## 移动端与 PWA
+
+- 断点：`< 768px` 使用 `layouts/MobileLayout.tsx`，其余宽度沿用 `components/SiteLayout.tsx`，由 `components/ResponsiveLayout.tsx` 切换。
+- 移动端主要入口：底部 Tab 为 首页 / 搜索 / 写文章 / 通知 / 我的；新增路由 `/search`、`/notifications`。
+- 设计规范与实现说明：`../docs/mobile-ui-design-spec.md`，规划原文：`../docs/mobile-development-plan.md`。
+- PWA：`public/manifest.webmanifest` + `public/sw.js`；Service Worker 仅生产环境注册，不拦截 `/api`。图标可用 `python scripts/generate-pwa-icons.py` 重新生成。
+- 发布后请按 Nginx / Cloudflare 的缓存约定清理 `/index.html` 与 `/sw.js` 缓存。
+- 桌面端关键路径保持不变；管理后台不做移动端适配，窄屏仅提示使用电脑访问。
+
 ## 环境与验证
 
 | 用途 | 命令 |
 | --- | --- |
 | 安装依赖 | `cd frontend && npm install` |
 | 类型检查 | `cd frontend && npm run typecheck` |
+| 单元测试 | `cd frontend && npm run test:run` |
 | 构建 | `cd frontend && npm run build` |
 | 开发启动 | `cd frontend && npm run dev`（5173，代理 /api → localhost:8080） |
 
@@ -134,4 +154,5 @@ export default function ArticleListPage() {
 - 页面组件 → `frontend/src/pages/`
 - 可复用组件 → `frontend/src/components/`
 - 路由路径常量 → `frontend/src/constants/routes.ts`
-- UI 延续 React + TailwindCSS 4 + `lucide-react`，不再引入其他 UI 框架
+- UI 延续 React + TailwindCSS 4 + Ant Design 5，不再引入其他 UI 框架
+- 移动端规则统一收敛在 `src/styles/mobile.css` 与 `src/hooks/useBreakpoint.ts`，避免各页面散落媒体查询

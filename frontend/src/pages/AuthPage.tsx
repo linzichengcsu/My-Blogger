@@ -5,22 +5,27 @@
 import { useEffect, useState } from 'react'
 import { BookOutlined, LockOutlined, MailOutlined, SafetyOutlined, UserOutlined } from '@ant-design/icons'
 import { Button, Card, Form, Input, message, Steps, Typography } from 'antd'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { forgotPassword, register, sendPasswordResetCode } from '@/api'
 import { ApiError } from '@/api/request'
 import { useAuthStore } from '@/stores'
 import type { UserLoginRequest, UserPasswordCodeRequest, UserPasswordResetRequest, UserRegisterRequest } from '@/types'
 import { ROUTES } from '@/constants/routes'
 import { PASSWORD_RULES, USERNAME_RULES } from '@/constants/validation'
+import { useIsMobile } from '@/hooks/useBreakpoint'
 
 const { Title, Text } = Typography
 
 function AuthCard({ title, children, footer }: { title: string; children: React.ReactNode; footer: React.ReactNode }) {
+  const isMobile = useIsMobile()
   return (
-    <div style={{ display: 'flex', justifyContent: 'center', paddingTop: 48 }}>
-      <Card style={{ width: 400 }} styles={{ body: { padding: 32 } }}>
-        <div style={{ textAlign: 'center', marginBottom: 24 }}>
-          <BookOutlined style={{ fontSize: 36, color: '#fa541c' }} />
+    <div style={{ display: 'flex', justifyContent: 'center', paddingTop: isMobile ? 8 : 48 }}>
+      <Card
+        style={{ width: isMobile ? '100%' : 400, boxShadow: isMobile ? 'none' : undefined }}
+        styles={{ body: { padding: isMobile ? 16 : 32 } }}
+      >
+        <div style={{ textAlign: 'center', marginBottom: isMobile ? 16 : 24 }}>
+          <BookOutlined style={{ fontSize: isMobile ? 30 : 36, color: '#fa541c' }} />
           <Title level={3} style={{ margin: '12px 0 0' }}>
             {title}
           </Title>
@@ -32,8 +37,18 @@ function AuthCard({ title, children, footer }: { title: string; children: React.
   )
 }
 
+/** 读取登录守卫留下的来源地址，校验为站内路径后回到原页面 */
+function useReturnPath(): string {
+  const location = useLocation()
+  const from = (location.state as { from?: string } | null)?.from
+  if (!from || !from.startsWith('/') || from.startsWith('//')) return ROUTES.home
+  if (from === ROUTES.login || from === ROUTES.register) return ROUTES.home
+  return from
+}
+
 export function LoginPage() {
   const navigate = useNavigate()
+  const returnPath = useReturnPath()
   const login = useAuthStore((s) => s.login)
   const [loading, setLoading] = useState(false)
 
@@ -42,8 +57,8 @@ export function LoginPage() {
     try {
       await login(values)
       message.success('登录成功')
-      // 登录后固定回到首页，不回到上次访问/退出的页面
-      navigate(ROUTES.home, { replace: true })
+      // 从文章/个人中心被拦截来时回到原页面，否则回首页
+      navigate(returnPath, { replace: true })
     } catch (err) {
       message.error(err instanceof ApiError ? err.message : '登录失败，请重试')
     } finally {
@@ -64,10 +79,20 @@ export function LoginPage() {
     >
       <Form size="large" onFinish={onFinish} autoComplete="off">
         <Form.Item name="username" rules={[{ required: true, message: '请输入用户名' }]}>
-          <Input prefix={<UserOutlined />} placeholder="用户名" />
+          <Input
+            prefix={<UserOutlined />}
+            placeholder="用户名"
+            autoComplete="username"
+            autoCapitalize="none"
+            inputMode="text"
+          />
         </Form.Item>
         <Form.Item name="password" rules={[{ required: true, message: '请输入密码' }]}>
-          <Input.Password prefix={<LockOutlined />} placeholder="密码" />
+          <Input.Password
+            prefix={<LockOutlined />}
+            placeholder="密码"
+            autoComplete="current-password"
+          />
         </Form.Item>
         <Button type="primary" htmlType="submit" block loading={loading}>
           登录
@@ -132,10 +157,22 @@ export function ForgotPasswordPage() {
       {step === 0 ? (
         <Form form={codeForm} size="large" onFinish={onSendCode} autoComplete="off">
           <Form.Item name="username" rules={[{ required: true, message: '请输入用户名' }]}>
-            <Input prefix={<UserOutlined />} placeholder="用户名" />
+            <Input
+              prefix={<UserOutlined />}
+              placeholder="用户名"
+              autoComplete="username"
+              autoCapitalize="none"
+            />
           </Form.Item>
           <Form.Item name="email" rules={[{ required: true, message: '请输入注册邮箱' }, { type: 'email', message: '邮箱格式不正确' }]}>
-            <Input prefix={<MailOutlined />} placeholder="注册时使用的邮箱" />
+            <Input
+              prefix={<MailOutlined />}
+              placeholder="注册时使用的邮箱"
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              autoCapitalize="none"
+            />
           </Form.Item>
           <Button type="primary" htmlType="submit" block loading={loading} disabled={countdown > 0}>
             {countdown > 0 ? `验证码已发送（${countdown}s 后可重发）` : '发送验证码'}
@@ -144,10 +181,19 @@ export function ForgotPasswordPage() {
       ) : (
         <Form form={resetForm} size="large" onFinish={onReset} autoComplete="off">
           <Form.Item name="code" rules={[{ required: true, message: '请输入邮箱验证码' }]}>
-            <Input prefix={<SafetyOutlined />} placeholder="邮箱验证码" />
+            <Input
+              prefix={<SafetyOutlined />}
+              placeholder="邮箱验证码"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+            />
           </Form.Item>
           <Form.Item name="newPassword" rules={PASSWORD_RULES} hasFeedback>
-            <Input.Password prefix={<LockOutlined />} placeholder="新密码（8-20 位，含大小写/数字/特殊字符）" />
+            <Input.Password
+              prefix={<LockOutlined />}
+              placeholder="新密码（8-20 位，含大小写/数字/特殊字符）"
+              autoComplete="new-password"
+            />
           </Form.Item>
           <Form.Item
             name="confirmPassword"
@@ -159,7 +205,11 @@ export function ForgotPasswordPage() {
               }),
             ]}
           >
-            <Input.Password prefix={<LockOutlined />} placeholder="确认新密码" />
+            <Input.Password
+              prefix={<LockOutlined />}
+              placeholder="确认新密码"
+              autoComplete="new-password"
+            />
           </Form.Item>
           <Button type="primary" htmlType="submit" block loading={loading}>
             重置密码
@@ -175,6 +225,7 @@ export function ForgotPasswordPage() {
 
 export function RegisterPage() {
   const navigate = useNavigate()
+  const returnPath = useReturnPath()
   const login = useAuthStore((s) => s.login)
   const [form] = Form.useForm<UserRegisterRequest>()
   const [loading, setLoading] = useState(false)
@@ -185,7 +236,7 @@ export function RegisterPage() {
       await register(values)
       await login({ username: values.username, password: values.password })
       message.success('注册成功，已自动登录')
-      navigate(ROUTES.home, { replace: true })
+      navigate(returnPath, { replace: true })
     } catch (err) {
       message.error(err instanceof ApiError ? err.message : '注册失败，请重试')
     } finally {
@@ -200,16 +251,32 @@ export function RegisterPage() {
           name="username"
           rules={USERNAME_RULES}
         >
-          <Input prefix={<UserOutlined />} placeholder="用户名（3-20 位字母数字下划线）" />
+          <Input
+            prefix={<UserOutlined />}
+            placeholder="用户名（3-20 位字母数字下划线）"
+            autoComplete="username"
+            autoCapitalize="none"
+          />
         </Form.Item>
         <Form.Item name="email" rules={[{ required: true, message: '请输入邮箱' }, { type: 'email', message: '邮箱格式不正确' }]}>
-          <Input prefix={<MailOutlined />} placeholder="邮箱" />
+          <Input
+            prefix={<MailOutlined />}
+            placeholder="邮箱"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            autoCapitalize="none"
+          />
         </Form.Item>
         <Form.Item name="displayName" rules={[{ max: 50, message: '显示名称不超过 50 个字符' }]}>
-          <Input prefix={<UserOutlined />} placeholder="显示名称（可选）" />
+          <Input prefix={<UserOutlined />} placeholder="显示名称（可选）" autoComplete="name" />
         </Form.Item>
         <Form.Item name="password" rules={PASSWORD_RULES} hasFeedback>
-          <Input.Password prefix={<LockOutlined />} placeholder="密码（8-20 位，含大小写/数字/特殊字符）" />
+          <Input.Password
+            prefix={<LockOutlined />}
+            placeholder="密码（8-20 位，含大小写/数字/特殊字符）"
+            autoComplete="new-password"
+          />
         </Form.Item>
         <Form.Item
           name="confirmPassword"
@@ -221,7 +288,11 @@ export function RegisterPage() {
             }),
           ]}
         >
-          <Input.Password prefix={<LockOutlined />} placeholder="确认密码" />
+          <Input.Password
+            prefix={<LockOutlined />}
+            placeholder="确认密码"
+            autoComplete="new-password"
+          />
         </Form.Item>
         <Button type="primary" htmlType="submit" block loading={loading}>
           注册

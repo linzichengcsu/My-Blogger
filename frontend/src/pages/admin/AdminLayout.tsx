@@ -2,7 +2,7 @@
  * 管理后台外壳：顶部横向菜单 + Outlet。
  * 直接复用全站 SiteLayout 的导航，不再额外实现 Sider 版第二套布局。
  */
-import { Card, Menu } from 'antd'
+import { Button, Card, Empty, Menu } from 'antd'
 import {
   AppstoreOutlined,
   DashboardOutlined,
@@ -12,6 +12,7 @@ import {
 } from '@ant-design/icons'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { ROUTES } from '@/constants/routes'
+import { useIsMobile } from '@/hooks/useBreakpoint'
 
 const items = [
   { key: ROUTES.adminDashboard, icon: <DashboardOutlined />, label: '数据看板' },
@@ -24,6 +25,20 @@ const items = [
 export default function AdminLayout() {
   const navigate = useNavigate()
   const { pathname } = useLocation()
+  const isMobile = useIsMobile()
+
+  // 管理后台不做移动端适配（规划 4.2 / 7.2），窄屏给出明确提示
+  if (isMobile) {
+    return (
+      <Card>
+        <Empty description="管理后台暂不支持移动端，请使用电脑浏览器访问">
+          <Button type="primary" onClick={() => navigate(ROUTES.home)}>
+            返回首页
+          </Button>
+        </Empty>
+      </Card>
+    )
+  }
 
   return (
     <>

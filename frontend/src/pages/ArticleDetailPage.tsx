@@ -2,7 +2,7 @@
  * 文章详情：正文（Markdown）+ 点赞 + 评论区。
  * 评论接口需要登录，未登录显示引导；评论/回复项作为文件内组件，不再拆分子文件。
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Alert,
   Avatar,
@@ -26,10 +26,13 @@ import {
   LikeFilled,
   LikeOutlined,
   SendOutlined,
+  ShareAltOutlined,
   StarOutlined,
 } from '@ant-design/icons'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import MarkdownView from '@/components/MarkdownView'
+import ShareButton from '@/components/mobile/ShareButton'
+import { useIsMobile } from '@/hooks/useBreakpoint'
 import {
   createComment,
   deleteComment,
@@ -193,6 +196,8 @@ export default function ArticleDetailPage() {
   const isLoggedIn = useAuthStore((s) => s.isLoggedIn)
   const user = useAuthStore((s) => s.user)
   const isAdmin = useAuthStore((s) => s.isAdmin)
+  const isMobile = useIsMobile()
+  const composerRef = useRef<HTMLDivElement | null>(null)
   const patchArticle = useArticleStore((s) => s.patchArticle)
   const refreshNotifications = useNotificationStore((s) => s.refresh)
 
@@ -283,6 +288,18 @@ export default function ArticleDetailPage() {
     }
   }
 
+  /** 移动端底部“评论”：滚动到评论输入框并聚焦，未登录则引导登录 */
+  const scrollToComposer = () => {
+    if (!isLoggedIn) {
+      navigate(ROUTES.login, { state: { from: ROUTES.article(articlePublicId ?? '') } })
+      return
+    }
+    composerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    window.setTimeout(() => {
+      composerRef.current?.querySelector('textarea')?.focus()
+    }, 300)
+  }
+
   if (loading) {
     return <Card><Skeleton active paragraph={{ rows: 10 }} /></Card>
   }
@@ -290,44 +307,80 @@ export default function ArticleDetailPage() {
     return <Card><Empty description="文章不存在或已被删除" /></Card>
   }
 
-  return (
-    <>
-      <Card style={{ marginBottom: 16 }}>
-        <Title level={2} style={{ marginBottom: 12 }}>{article.title}</Title>
-        <Space size={12} wrap style={{ color: '#999', marginBottom: 16 }}>
-          {article.author && (
-            <Popover
-              trigger="click"
-              placement="bottomLeft"
-              content={
-                <div style={{ maxWidth: 280 }}>
-                  <Space direction="vertical" size={8} style={{ width: '100%' }}>
-                    <Space size={12}>
-                      <Avatar size={48} src={fileUrl(article.author.avatar)}>
-                        {displayName(article.author.displayName, article.author.username).slice(0, 1)}
-                      </Avatar>
-                      <div>
-                        <Text strong style={{ fontSize: 16 }}>{displayName(article.author.displayName, article.author.username)}</Text>
-                        <br />
-                        <Text type="secondary">@{article.author.username}</Text>
-                      </div>
-                    </Space>
-                    <Paragraph type="secondary" style={{ marginBottom: 0, fontSize: 13 }}>
-                      {article.author.bio || '这个人很神秘，什么都没有留下'}
-                    </Paragraph>
-                    <Link to={ROUTES.user(article.author.publicId ?? '')}>
-                      <Button size="small" type="primary" block>查看主页</Button>
-                    </Link>
-                  </Space>
+  const author = article.author
+  const authorName = displayName(author?.displayName, author?.username)
+  const sharePath = ROUTES.article(articlePublicId ?? '')
+
+  const authorNode = author ? (
+    isMobile ? (
+      author.publicId ? (
+        <Link
+          to={ROUTES.user(author.publicId)}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#595959' }}
+        >
+          <Avatar size={22} src={fileUrl(author.avatar)}>
+            {authorName.slice(0, 1)}
+          </Avatar>
+          <Text>{authorName}</Text>
+        </Link>
+      ) : (
+        <Space size={6}>
+          <Avatar size={22} src={fileUrl(author.avatar)} />
+          <Text>{authorName}</Text>
+        </Space>
+      )
+    ) : (
+      <Popover
+        trigger="click"
+        placement="bottomLeft"
+        content={
+          <div style={{ maxWidth: 280 }}>
+            <Space direction="vertical" size={8} style={{ width: '100%' }}>
+              <Space size={12}>
+                <Avatar size={48} src={fileUrl(author.avatar)}>
+                  {authorName.slice(0, 1)}
+                </Avatar>
+                <div>
+                  <Text strong style={{ fontSize: 16 }}>{authorName}</Text>
+                  <br />
+                  <Text type="secondary">@{author.username}</Text>
                 </div>
-              }
-            >
-              <Space size={6} style={{ cursor: 'pointer' }}>
-                <Avatar size={22} src={fileUrl(article.author.avatar)} />
-                <Text>{displayName(article.author.displayName, article.author.username)}</Text>
               </Space>
-            </Popover>
-          )}
+              <Paragraph type="secondary" style={{ marginBottom: 0, fontSize: 13 }}>
+                {author.bio || '这个人很神秘，什么都没有留下'}
+              </Paragraph>
+              <Link to={ROUTES.user(author.publicId ?? '')}>
+                <Button size="small" type="primary" block>查看主页</Button>
+              </Link>
+            </Space>
+          </div>
+        }
+      >
+        <Space size={6} style={{ cursor: 'pointer' }}>
+          <Avatar size={22} src={fileUrl(author.avatar)} />
+          <Text>{authorName}</Text>
+        </Space>
+      </Popover>
+    )
+  ) : null
+
+  return (
+    <div className={isMobile ? 'mobile-article-page' : undefined}>
+      <Card style={{ marginBottom: 16 }}>
+        <Title
+          level={2}
+          className={isMobile ? 'mobile-article-title' : undefined}
+          style={isMobile ? { marginTop: 0, marginBottom: 12, fontSize: 22, lineHeight: 1.4 } : { marginBottom: 12 }}
+        >
+          {article.title}
+        </Title>
+        <Space
+          size={12}
+          wrap
+          className={isMobile ? 'mobile-article-meta' : undefined}
+          style={{ color: '#999', marginBottom: 16 }}
+        >
+          {authorNode}
           <span>发布于 {formatDateTime(article.createdAt)}</span>
           {article.categories?.map((c) => (
             <Tag key={c.id} color="orange" style={{ marginInlineEnd: 0 }}>{c.name}</Tag>
@@ -338,27 +391,40 @@ export default function ArticleDetailPage() {
         </Space>
 
         {article.coverImage && (
-          <img src={fileUrl(article.coverImage)} alt="cover" style={{ width: '100%', maxHeight: 360, objectFit: 'cover', borderRadius: 8, marginBottom: 20 }} />
+          <img
+            src={fileUrl(article.coverImage)}
+            alt={article.title ?? 'cover'}
+            className={isMobile ? 'mobile-article-cover' : undefined}
+            style={
+              isMobile
+                ? undefined
+                : { width: '100%', maxHeight: 360, objectFit: 'cover', borderRadius: 8, marginBottom: 20 }
+            }
+          />
         )}
 
         <MarkdownView content={article.content} />
 
-        <Divider />
-        <Space size={24} style={{ justifyContent: 'center', width: '100%', fontSize: 16 }}>
-          <Button
-            size="large"
-            shape="round"
-            loading={liking}
-            type={article.isLiked ? 'primary' : 'default'}
-            danger={article.isLiked}
-            icon={article.isLiked ? <LikeFilled /> : <LikeOutlined />}
-            onClick={onLike}
-          >
-            {article.likeCount ?? 0}
-          </Button>
-          <span style={{ color: '#999' }}><CommentOutlined /> {article.commentCount ?? 0}</span>
-          <span style={{ color: '#999' }}><StarOutlined /> {article.favoriteCount ?? 0}</span>
-        </Space>
+        {!isMobile && (
+          <>
+            <Divider />
+            <Space size={24} style={{ justifyContent: 'center', width: '100%', fontSize: 16 }}>
+              <Button
+                size="large"
+                shape="round"
+                loading={liking}
+                type={article.isLiked ? 'primary' : 'default'}
+                danger={article.isLiked}
+                icon={article.isLiked ? <LikeFilled /> : <LikeOutlined />}
+                onClick={onLike}
+              >
+                {article.likeCount ?? 0}
+              </Button>
+              <span style={{ color: '#999' }}><CommentOutlined /> {article.commentCount ?? 0}</span>
+              <span style={{ color: '#999' }}><StarOutlined /> {article.favoriteCount ?? 0}</span>
+            </Space>
+          </>
+        )}
       </Card>
 
       <Card title={`评论 ${article.commentCount ?? ''}`}>
@@ -367,24 +433,32 @@ export default function ArticleDetailPage() {
             type="warning"
             showIcon
             message="登录后即可查看和发表评论"
-            action={<Button type="primary" size="small" onClick={() => navigate(ROUTES.login, { state: { from: ROUTES.article(articlePublicId ?? '') } })}>去登录</Button>}
+            action={<Button type="primary" size="small" onClick={() => navigate(ROUTES.login, { state: { from: sharePath } })}>去登录</Button>}
           />
         ) : (
           <>
-            <Space.Compact style={{ width: '100%' }}>
-              <Input.TextArea
-                value={commentText}
-                autoSize={{ minRows: 2, maxRows: 6 }}
-                placeholder={`${user?.displayName || user?.username || '我'}，说点什么吧…（1-500 字）`}
-                maxLength={500}
-                showCount
-                onChange={(e) => setCommentText(e.target.value)}
-              />
-            </Space.Compact>
-            <div style={{ textAlign: 'right', marginTop: 8 }}>
-              <Button type="primary" icon={<SendOutlined />} loading={sending} onClick={sendComment}>
-                发表评论
-              </Button>
+            <div ref={composerRef} className={isMobile ? 'mobile-comment-composer' : undefined}>
+              <Space.Compact style={{ width: '100%' }}>
+                <Input.TextArea
+                  value={commentText}
+                  autoSize={{ minRows: 2, maxRows: 6 }}
+                  placeholder={`${user?.displayName || user?.username || '我'}，说点什么吧…（1-500 字）`}
+                  maxLength={500}
+                  showCount
+                  onChange={(e) => setCommentText(e.target.value)}
+                />
+              </Space.Compact>
+              <div style={{ textAlign: isMobile ? 'left' : 'right', marginTop: 8 }}>
+                <Button
+                  type="primary"
+                  icon={<SendOutlined />}
+                  loading={sending}
+                  onClick={sendComment}
+                  block={isMobile}
+                >
+                  发表评论
+                </Button>
+              </div>
             </div>
             <Divider style={{ margin: '12px 0' }} />
             {comments && comments.content.length > 0 ? (
@@ -395,6 +469,7 @@ export default function ArticleDetailPage() {
                 {comments.totalPages > 1 && (
                   <Pagination
                     style={{ marginTop: 12, textAlign: 'center' }}
+                    simple={isMobile}
                     current={commentPage + 1}
                     pageSize={comments.size}
                     total={comments.totalElements}
@@ -409,6 +484,35 @@ export default function ArticleDetailPage() {
           </>
         )}
       </Card>
-    </>
+
+      {isMobile && (
+        <div className="mobile-actionbar" role="group" aria-label="文章操作">
+          <button
+            type="button"
+            className={`mobile-actionbar__btn${article.isLiked ? ' is-active' : ''}`}
+            onClick={() => void onLike()}
+            disabled={liking}
+            aria-pressed={Boolean(article.isLiked)}
+            aria-label={article.isLiked ? '取消点赞' : '点赞'}
+          >
+            {article.isLiked ? <LikeFilled /> : <LikeOutlined />}
+            <span>{article.likeCount ?? 0}</span>
+          </button>
+          <button
+            type="button"
+            className="mobile-actionbar__btn"
+            onClick={scrollToComposer}
+            aria-label="评论"
+          >
+            <CommentOutlined />
+            <span>{article.commentCount ?? 0}</span>
+          </button>
+          <ShareButton title={article.title} url={sharePath} className="mobile-actionbar__btn">
+            <ShareAltOutlined />
+            <span>分享</span>
+          </ShareButton>
+        </div>
+      )}
+    </div>
   )
 }
