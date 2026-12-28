@@ -309,8 +309,8 @@
 - Nginx 补充 `/index.html`、`/sw.js` 禁止缓存、`manifest.webmanifest` 类型与 `/assets/*` 长缓存配置
 
 **准生产部署与灰度**
-- 新增 `docs/ubuntu-vmware-deployment-manual.md`：VMware + Ubuntu Server 26.04 LTS 虚拟机、Docker、Cloudflare Tunnel 与灰度域名 `http://blog.bardblog.top` 的完整部署及排障记录
-- `RequestSourceResolver` 可信前端来源新增 `http://blog.bardblog.top`（与 `https://blog.bardblog.top` 并存），覆盖灰度域名的浏览器同源请求与 CORS
+- 新增 `docs/ubuntu-vmware-deployment-manual.md`：VMware + Ubuntu Server 26.04 LTS 虚拟机、Docker、Cloudflare Tunnel 与灰度域名 `https://blog.bardblog.top` 的完整部署及排障记录
+- `RequestSourceResolver` 可信前端来源新增 `https://blog.bardblog.top`，覆盖灰度域名的浏览器同源请求与 CORS
 - 新增 `docs/mobile-ui-design-spec.md`，同步更新 `docs/mobile-development-plan.md` 的实施状态
 
 ### 🔧 优化变更

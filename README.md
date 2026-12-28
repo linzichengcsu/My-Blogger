@@ -17,7 +17,7 @@
 行吟博客 —— 基于 **Spring Boot 4.1.1** 与 **React 19** 构建的博客项目，提供用户认证、文章与评论、标签与通知、关注 / 粉丝、站内私信、文件上传、移动端 H5 / PWA、管理后台等完整博客能力。目前项目已被收录到[XERJ Corpus Hub](https://hub.xerj.org/corpus/linzichengcsu--my-blogger)，为[XERJ](https://xerj.org/)提供数据支持。
 
 
-> **当前状态**：✅ v1.2.0 为上一个已知稳定版本，已在 Ubuntu Server 26.04 LTS 虚拟机上完成准生产部署，灰度测试域名：<http://blog.bardblog.top>；v1.3.0 已完成发布准备，将继续部署到该虚拟机进行灰度验证。
+> **当前状态**：✅ v1.2.0 为上一个已知稳定版本，已在 Ubuntu Server 26.04 LTS 虚拟机上完成准生产部署，灰度测试域名：<https://blog.bardblog.top>；v1.3.0 已完成 GitHub 发布，将继续部署到该虚拟机进行灰度验证。
 > **下一步规划**：考察微博、CSDN、掘金等博客类平台的功能，前后端同步调整代码。
 
 ---
@@ -316,7 +316,7 @@ frontend\
 4. **日志**：自动滚动写入 `/var/log/blog/application.log`，Tomcat 访问日志同目录。
 5. **监控**：`/actuator/prometheus` 可直接对接 Prometheus + Grafana。
 6. **资源目录**：确认 `/var/www/uploads` 存在且应用有写权限。
-7. **准生产 / 灰度环境**：当前稳定版本 v1.2.0 已部署在 VMware 中的 Ubuntu Server 26.04 LTS 虚拟机（Docker Compose 编排），通过 Cloudflare Tunnel 对外提供服务，灰度测试域名 `http://blog.bardblog.top`；完整虚拟机与域名化步骤见 [docs/ubuntu-vmware-deployment-manual.md](docs/ubuntu-vmware-deployment-manual.md)。v1.3.0 发布后将继续部署到该虚拟机进行灰度验证。
+7. **准生产 / 灰度环境**：当前稳定版本 v1.2.0 已部署在 VMware 中的 Ubuntu Server 26.04 LTS 虚拟机（Docker Compose 编排），通过 Cloudflare Tunnel 对外提供服务，灰度测试域名 `https://blog.bardblog.top`；完整虚拟机与域名化步骤见 [docs/ubuntu-vmware-deployment-manual.md](docs/ubuntu-vmware-deployment-manual.md)。v1.3.0 发布后将继续部署到该虚拟机进行灰度验证。
 
 ## 📅 开发日志
 
@@ -345,7 +345,7 @@ frontend\
 - 10月15日：完成了项目主体的Docker镜像部署和容器化，确保了项目的一致性和可移植性
 - 11月3日：补齐社区文档（CODE_OF_CONDUCT / SECURITY / CONTRIBUTING）、配置分支保护规则与安全扫描（Dependabot + Secret scanning），加固开发环境 JWT 密钥配置，正式发布 v1.0.0
 - 12月19日：新增关注 / 粉丝与站内私信功能，发布 v1.2.0
-- 12月23日：补充 Ubuntu Server 26.04 LTS 虚拟机部署手册，将灰度测试域名 `http://blog.bardblog.top` 加入后端可信来源
+- 12月23日：补充 Ubuntu Server 26.04 LTS 虚拟机部署手册，将灰度测试域名 `https://blog.bardblog.top` 加入后端可信来源
 - 12月24日：完成移动端 H5 与 PWA 基础能力适配
 - 12月28日：v1.2.0 在虚拟机完成准生产部署，整理 v1.3.0 发布内容
 
@@ -368,4 +368,5 @@ frontend\
 - 部分Agent Skill脚本来自知名开源库[InterviewGuide](https://github.com/Snailclimb/interview-guide)
 - 前端Component层使用了Ant Design等成熟的开源设计框架，确保了跨平台的用户体验
 - 引入了 MRSQLGen 微服务（FSE 2026 论文[《Validating-LLM-Generated-SQL-Queries-Through-Metamorphic-Prompting》](https://conf.researchr.org/details/fse-2026/fse-2026-research-papers/52/Validating-LLM-Generated-SQL-Queries-Through-Metamorphic-Prompting)的复现），用于生成SQL语句，支持动态参数绑定，确保了SQL语句的安全性和效率
+- 域名服务由阿里巴巴平台提供，灰度测试阶段的代理服务由Cloudflare Tunnel提供，维护者仅负责项目主体的开发与维护，不对域名服务与代理服务的质量负责
 - 本项目维护者明确且公开地反对 Anthropic 限制公众使用其大模型开展独立预训练研究，并对疑似相关研究暗中降级的做法。这是个人道德与社会立场声明，**不是对 MIT 协议任何条款的修改、限制或收回**；MIT 授予的权利对所有人（包括 Anthropic 及其关联方）依然完整有效。不过中国有句古话，维护者想要分享给大家：**”土广不足以为安，人众不足以为强。若土广者安，人众者强，则桀纣之后将存。“**
