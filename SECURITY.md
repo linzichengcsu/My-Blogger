@@ -8,7 +8,7 @@
 
 | 机制 | 说明 |
 |---|---|
-| **认证** | JWT 无状态（JJWT 0.12.3），Bearer Token，Token 黑名单（登出后立即失效） |
+| **认证** | JWT 无状态（Nimbus JOSE+JWT 10.11.1），Bearer Token，Token 黑名单（登出后立即失效） |
 | **密码** | BCryptPasswordEncoder，禁止明文存储 |
 | **授权** | Spring Security 6 + 三级角色（USER / ADMIN / SUPER_ADMIN） |
 | **请求来源** | `/api/**` 强制认证；基于 Origin 检测区分前端请求（普通 USER）与直接 API 调用（ADMIN） |

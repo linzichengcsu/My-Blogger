@@ -106,7 +106,7 @@ mvn -Dtest=ApiIntegrationTest test   # 跑端到端集成测试
 - **不要在 Controller 里写业务逻辑**——Controller 只做参数校验、调用 Service、返回 Result 包装
 - **不要在 Entity 里直接暴露给前端**——使用 DTO 转换
 - **日志**：用 `@Slf4j` + `log.info/error`，不要用 `System.out.println`
-- **敏感操作**：密码必须 `BCryptPasswordEncoder`，JWT 令牌用 JJWT 0.12.3
+- **敏感操作**：密码必须 `BCryptPasswordEncoder`，JWT 令牌用 Nimbus JOSE+JWT 10.11.1
 
 ### 前端（React / TypeScript）
 
@@ -148,7 +148,7 @@ mvn -Dtest=ApiIntegrationTest test   # 跑端到端集成测试
 | `develop` | 日常集成分支 | `feat/*`、`fix/*`、`refactor/*`、`docs/*`、`test/*`、`chore/*` | `main`（发布时） |
 
 - **日常功能 / 修复**：从 `develop` 切出，PR 合回 `develop`
-- **发布**：`develop` → `main` 的 PR，评审通过后合并并打 tag（如 `v1.2.0`）
+- **发布**：`develop` → `main` 的 PR，评审通过后合并并打 tag（如 `v1.3.0`）
 - **紧急修复**：从 `main` 切 `hotfix/xxx`，PR 合入 `main`，随后再合并回 `develop`，避免修复丢失
 - 任何人**不直接 push** `main` / `develop`，一律走 PR
 
@@ -158,8 +158,8 @@ mvn -Dtest=ApiIntegrationTest test   # 跑端到端集成测试
 git checkout develop && git pull upstream develop
 # 在 GitHub 上发起 develop → main 的 PR，CI 全绿后合并
 git checkout main && git pull upstream main
-git tag -a v1.2.0 -m "release: v1.2.0"
-git push upstream v1.2.0
+git tag -a v1.3.0 -m "release: v1.3.0"
+git push upstream v1.3.0
 ```
 
 **合并方式**：`feat/*` → `develop` 可用 Squash；`develop` → `main` 请用 Merge commit，避免两条分支历史分叉、后续发布出现大量重复冲突。

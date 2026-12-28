@@ -1,7 +1,7 @@
 # 行吟博客移动端 UI 设计与配套实现说明
 
 > 对应规划：`docs/mobile-development-plan.md`
-> 适用版本：前端 v1.2.x（React 19 + TypeScript + Vite 6 + Ant Design 5）
+> 适用版本：前端 v1.3.x（React 19 + TypeScript + Vite 6 + Ant Design 5）
 > 范围：响应式 H5 + PWA 基础能力；管理后台不做移动端适配。
 
 ---

@@ -11,13 +11,13 @@
 [![Redis](https://img.shields.io/badge/Redis-7.4-%23ea527f)](https://redis.io/)
 [![ElasticSearch](https://img.shields.io/badge/ElasticSearch-9.4.5-%230057b7)](https://www.elastic.co/cn/)
 [![License](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
-[![Release](https://img.shields.io/badge/release-v1.2.0-green)](https://github.com/linzichengcsu/My-Blogger/releases)
+[![Release](https://img.shields.io/badge/release-v1.3.0-green)](https://github.com/linzichengcsu/My-Blogger/releases)
 [![CI](https://github.com/linzichengcsu/My-Blogger/actions/workflows/backend-test.yml/badge.svg)](https://github.com/linzichengcsu/My-Blogger/actions/workflows/backend-test.yml)
 
-行吟博客 —— 基于 **Spring Boot 4.1.1** 与 **React 19** 构建的博客项目，提供用户认证、文章与评论、标签与通知、关注 / 粉丝、站内私信、文件上传、管理后台等完整博客能力。目前项目已被收录到[XERJ Corpus Hub](https://hub.xerj.org/corpus/linzichengcsu--my-blogger)，为[XERJ](https://xerj.org/)提供数据支持。
+行吟博客 —— 基于 **Spring Boot 4.1.1** 与 **React 19** 构建的博客项目，提供用户认证、文章与评论、标签与通知、关注 / 粉丝、站内私信、文件上传、移动端 H5 / PWA、管理后台等完整博客能力。目前项目已被收录到[XERJ Corpus Hub](https://hub.xerj.org/corpus/linzichengcsu--my-blogger)，为[XERJ](https://xerj.org/)提供数据支持。
 
 
-> **当前状态**：✅ v1.2.0 已公开发布，支持生产环境 Docker 部署。
+> **当前状态**：✅ v1.2.0 为上一个已知稳定版本，已在 Ubuntu Server 26.04 LTS 虚拟机上完成准生产部署，灰度测试域名：<http://blog.bardblog.top>；v1.3.0 已完成发布准备，将继续部署到该虚拟机进行灰度验证。
 > **下一步规划**：考察微博、CSDN、掘金等博客类平台的功能，前后端同步调整代码。
 
 ---
@@ -80,6 +80,14 @@
 - [x] Zustand 全局状态管理（authStore / articleStore / notificationStore）
 - [x] 组件职责清晰：UI 展示 ↔ Store 状态 ↔ API 请求，避免 Props 层层透传
 
+**移动端与 PWA**
+
+- [x] 响应式布局：`< 768px` 自动切换移动端外壳（顶部栏 + 底部 Tab + 安全区），桌面端体验保持不变
+- [x] 移动端首页信息流、搜索、通知中心、文章详情、写作、私信、个人中心适配，支持无限滚动、关键词高亮、阅读进度、分享与图片全屏预览
+- [x] 移动端写作支持本地草稿自动保存与恢复，图片上传前客户端压缩
+- [x] PWA：manifest + Service Worker（仅生产环境注册，缓存静态资源，不拦截 `/api`），支持添加到主屏幕
+- [x] 新增路由 `/search`、`/notifications`；管理后台不做移动端适配，窄屏提示使用电脑访问
+
 ---
 
 ## 🛠 技术栈
@@ -89,10 +97,10 @@
 | 语言 / 框架 | Java 21、Spring Boot 4.1.1                                      |
 | 持久层     | Spring Data JPA (Hibernate 6)、Flyway                           |
 | 数据库     | MySQL 9.7（dev/prod）、H2（测试）、Redis（缓存）、MinIO（对象存储）|
-| 安全      | Spring Security、JJWT 0.12.3、BCrypt                             |
+| 安全      | Spring Security、Nimbus JOSE+JWT 10.11.1、BCrypt                  |
 | 中间件     | Flyway、HikariCP、Actuator、Prometheus、ElasticSearch              |
 | 接口文档    | springdoc-openapi 3.1.1（Swagger UI）                            |
-| 前端模板    | React 19 + TypeScript 5.7 + Vite 6 + Zustand                    |
+| 前端模板    | React 19 + TypeScript 5.7 + Vite 6 + Zustand + PWA（Service Worker） |
 | 其他      | Lombok、AOP、Actuator、CommonMark、commons-lang3、MinIO SDK 8.6.0 |
 | 测试      | JUnit 5、Mockito、AssertJ、Spring Boot Test、Vitest、Testing Library |
 
@@ -282,13 +290,19 @@ src/main/java/csulzc/My_Personal_Blogger\
 
 ## 📂 前端结构
 ```
-frontend/src\
-├── api/                      # 与后端的数据接口层
-├── components/               # 通用UI组件层
-├── constants/                # 全站路由路径常量
-├── context/                  # 登录态上下文
-├── pages/                    # 页面布局
-├── types/                    # 基本数据结构
+frontend\
+├── public/                   # PWA manifest、Service Worker、图标与 favicon
+├── src\
+│   ├── api/                  # 与后端的数据接口层
+│   ├── components/           # 通用 UI 组件层（mobile/ 下为移动端专用组件）
+│   ├── constants/            # 全站路由路径与状态常量
+│   ├── hooks/                # 断点、无限滚动、通用请求等 Hook
+│   ├── layouts/              # MobileLayout 移动端外壳
+│   ├── lib/                  # 浏览器端工具（图片压缩等）
+│   ├── pages/                # 页面（mobile/ 下为移动端页面变体）
+│   ├── stores/               # Zustand 全局状态
+│   ├── styles/               # mobile.css 移动端设计令牌与样式
+│   ├── types/                # 基本数据结构
 ├── vite.config.ts            # 开发代理 /api → http://localhost:8080，并配置 '@' 别名
 ├── tsconfig.json             # 严格模式 + '@/*' 路径映射
 └── package.json
@@ -302,6 +316,7 @@ frontend/src\
 4. **日志**：自动滚动写入 `/var/log/blog/application.log`，Tomcat 访问日志同目录。
 5. **监控**：`/actuator/prometheus` 可直接对接 Prometheus + Grafana。
 6. **资源目录**：确认 `/var/www/uploads` 存在且应用有写权限。
+7. **准生产 / 灰度环境**：当前稳定版本 v1.2.0 已部署在 VMware 中的 Ubuntu Server 26.04 LTS 虚拟机（Docker Compose 编排），通过 Cloudflare Tunnel 对外提供服务，灰度测试域名 `http://blog.bardblog.top`；完整虚拟机与域名化步骤见 [docs/ubuntu-vmware-deployment-manual.md](docs/ubuntu-vmware-deployment-manual.md)。v1.3.0 发布后将继续部署到该虚拟机进行灰度验证。
 
 ## 📅 开发日志
 
@@ -330,6 +345,9 @@ frontend/src\
 - 10月15日：完成了项目主体的Docker镜像部署和容器化，确保了项目的一致性和可移植性
 - 11月3日：补齐社区文档（CODE_OF_CONDUCT / SECURITY / CONTRIBUTING）、配置分支保护规则与安全扫描（Dependabot + Secret scanning），加固开发环境 JWT 密钥配置，正式发布 v1.0.0
 - 12月19日：新增关注 / 粉丝与站内私信功能，发布 v1.2.0
+- 12月23日：补充 Ubuntu Server 26.04 LTS 虚拟机部署手册，将灰度测试域名 `http://blog.bardblog.top` 加入后端可信来源
+- 12月24日：完成移动端 H5 与 PWA 基础能力适配
+- 12月28日：v1.2.0 在虚拟机完成准生产部署，整理 v1.3.0 发布内容
 
 ## 🐞 已知问题及解决规划
 
