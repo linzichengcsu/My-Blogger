@@ -286,3 +286,46 @@
 - 同步 `openapi.yaml` 与 Swagger（`OpenApiConfig`）中的 API 版本号至 1.2.0
 
 [1.2.0]: https://github.com/linzichengcsu/My-Personal-Blogger/releases/tag/v1.2.0
+
+## [1.3.0] - 2026-12-28
+
+本版本新增移动端 H5 与 PWA 基础能力，并补齐准生产环境部署与灰度域名配置。
+
+### ✨ 新增功能
+
+**移动端 UI**
+- 响应式布局：`< 768px` 自动切换 `MobileLayout`（顶部栏 + 底部 Tab + 安全区），其余宽度继续使用桌面 `SiteLayout`，由 `ResponsiveLayout` 统一切换；桌面端关键路径保持不变
+- 移动端首页单列信息流、无限滚动、骨架屏与失败重试；新增 `/search` 搜索页（搜索历史、关键词高亮、结果无限滚动）与 `/notifications` 独立通知中心
+- 文章详情适配：阅读进度条、底部点赞 / 评论 / 分享操作栏、Markdown 代码块与表格横向滚动、图片全屏预览
+- 移动端写作：编辑 / 预览切换、本地草稿自动保存与恢复、图片上传前客户端压缩（封面最长边 1920px，头像 1024px）
+- 移动端私信单列主从切换、个人中心与登录 / 注册 / 找回密码适配；管理后台不做移动端适配，窄屏提示使用电脑访问
+- 新增通用 Hook 与工具：`useBreakpoint`、`useInfiniteArticles`、`useInfiniteScroll`、`useOnlineStatus`、`useNotificationPolling`、`lib/image.ts`、`HighlightText`、`ShareButton`、`ReadingProgress`、`MobileArticleCard`
+- 新增移动端样式令牌与全局样式 `frontend/src/styles/mobile.css`
+
+**PWA**
+- 新增 `public/manifest.webmanifest`、`public/sw.js` 与 192 / 512 / maskable / apple-touch 图标，支持添加到主屏幕
+- Service Worker 仅在生产环境注册，页面导航网络优先并回退缓存 `index.html`，`/assets/*` 缓存优先，`/api/*` 不拦截、不缓存登录态与隐私数据
+- `index.html` 补充 viewport 安全区、主题色、iOS Web App 与 Open Graph 元信息；新增 `scripts/generate-pwa-icons.py` 重新生成图标
+- Nginx 补充 `/index.html`、`/sw.js` 禁止缓存、`manifest.webmanifest` 类型与 `/assets/*` 长缓存配置
+
+**准生产部署与灰度**
+- 新增 `docs/ubuntu-vmware-deployment-manual.md`：VMware + Ubuntu Server 26.04 LTS 虚拟机、Docker、Cloudflare Tunnel 与灰度域名 `http://blog.bardblog.top` 的完整部署及排障记录
+- `RequestSourceResolver` 可信前端来源新增 `http://blog.bardblog.top`（与 `https://blog.bardblog.top` 并存），覆盖灰度域名的浏览器同源请求与 CORS
+- 新增 `docs/mobile-ui-design-spec.md`，同步更新 `docs/mobile-development-plan.md` 的实施状态
+
+### 🔧 优化变更
+
+- 依赖安全加固：后端 JWT 实现由 JJWT 0.12.3 迁移至 Nimbus JOSE+JWT 10.11.1（修复 GHSA-j78m-9g88-c867 解压内存耗尽漏洞），保持原 HMAC 签名与 Token 载荷语义
+- 前端 `axios` 升级至 `^1.23.0`、`vite` 升级至 `^6.4.6`，修复 Dependabot 检测到的 2 个依赖漏洞
+- 移动端构建产物验证：首屏入口 JS gzip 约 337KB，路由懒加载已隔离管理后台与 Markdown 渲染
+
+### 🧪 测试覆盖
+
+- 前端新增断点 Hook、移动端布局、移动端文章卡片、Markdown 图片预览与图片压缩单元测试
+
+### 📖 新增文档
+
+- 同步 `openapi.yaml`、Swagger（`OpenApiConfig`）、`frontend/README.md` 与包版本号至 1.3.0
+- README 补充移动端与 PWA 特性、前端目录结构、准生产 / 灰度环境说明与开发日志
+
+[1.3.0]: https://github.com/linzichengcsu/My-Personal-Blogger/releases/tag/v1.3.0

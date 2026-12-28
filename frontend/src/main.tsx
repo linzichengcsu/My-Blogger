@@ -14,3 +14,14 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>,
 )
+
+// PWA：仅在生产构建且安全上下文（HTTPS / localhost）注册 Service Worker。
+// Vite 开发服务器不启用，避免开发时缓存干扰热更新。
+if (import.meta.env.PROD && 'serviceWorker' in navigator && window.isSecureContext) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch((error) => {
+      // 注册失败不影响普通 H5 使用
+      console.warn('Service Worker 注册失败', error)
+    })
+  })
+}

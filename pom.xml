@@ -13,7 +13,7 @@
 
 	<groupId>io.github.linzichengcsu</groupId>
 	<artifactId>blog</artifactId>
-	<version>1.2.0</version>
+	<version>1.3.0</version>
 	<name>xingyin-blog</name>
 	<description>行吟博客 —— 基于 Spring Boot 4 与 React 19 构建的个人博客系统</description>
 
@@ -174,23 +174,11 @@
 			<version>0.21.0</version>
 		</dependency>
 
-		<!-- JWT支持 -->
+		<!-- JWT支持（Nimbus JOSE+JWT，替代存在未修复解压内存耗尽漏洞 GHSA-j78m-9g88-c867 的 jjwt） -->
 		<dependency>
-			<groupId>io.jsonwebtoken</groupId>
-			<artifactId>jjwt-api</artifactId>
-			<version>0.12.3</version>
-		</dependency>
-		<dependency>
-			<groupId>io.jsonwebtoken</groupId>
-			<artifactId>jjwt-impl</artifactId>
-			<version>0.12.3</version>
-			<scope>runtime</scope>
-		</dependency>
-		<dependency>
-			<groupId>io.jsonwebtoken</groupId>
-			<artifactId>jjwt-jackson</artifactId>
-			<version>0.12.3</version>
-			<scope>runtime</scope>
+			<groupId>com.nimbusds</groupId>
+			<artifactId>nimbus-jose-jwt</artifactId>
+			<version>10.11.1</version>
 		</dependency>
 
 		<!-- OpenAPI/Swagger文档 -->

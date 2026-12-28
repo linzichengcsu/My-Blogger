@@ -2,8 +2,8 @@
  * 全站外壳（微博式白色吸顶导航 + 居中内容区 + 页脚）。
  * 前台页面与 /admin 子路由均挂在本布局的 Outlet 下，不再单做第二套 Layout。
  */
-import { useEffect, useState } from 'react'
-import { Avatar, Button, Dropdown, Input, Layout, Space, Typography } from 'antd'
+import { Suspense, useEffect, useState } from 'react'
+import { Avatar, Button, Dropdown, Input, Layout, Skeleton, Space, Typography } from 'antd'
 import type { MenuProps } from 'antd'
 import {
   AppstoreOutlined,
@@ -143,7 +143,15 @@ export default function SiteLayout() {
       </Header>
 
       <Content style={{ maxWidth: 1040, width: '100%', margin: '0 auto', padding: '24px 16px 48px' }}>
-        <Outlet />
+        <Suspense
+          fallback={
+            <div style={{ background: '#fff', borderRadius: 8, padding: 24 }}>
+              <Skeleton active paragraph={{ rows: 6 }} />
+            </div>
+          }
+        >
+          <Outlet />
+        </Suspense>
       </Content>
 
       <Footer style={{ textAlign: 'center', background: 'transparent', color: '#999' }}>

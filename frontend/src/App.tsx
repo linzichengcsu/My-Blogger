@@ -1,59 +1,86 @@
 /**
  * 应用根组件：路由表 + 登录守卫 + Ant Design 全局配置。
  *
- * 结构刻意保持扁平：所有路由共用一个 SiteLayout，
- * 仅 RequireAuth / RequireAdmin 两个守卫组件，不再新增额外包装层。
- *
+ * 路由按页面懒加载（M4），所有页面共用 ResponsiveLayout：
+ * 手机使用 MobileLayout（顶部栏 + 底部 Tab），桌面/平板沿用 SiteLayout。
  * 登录态已从 AuthContext 迁移为 Zustand authStore（stores/authStore.ts）。
  */
-import { useEffect } from 'react'
+import { lazy, useEffect } from 'react'
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { App as AntdApp, Button, ConfigProvider, Result, Spin, theme } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
-import SiteLayout from '@/components/SiteLayout'
+import ResponsiveLayout from '@/components/ResponsiveLayout'
 import { useAuthStore } from '@/stores'
 import { setUnauthorizedHandler } from '@/api'
 import { ROUTES } from '@/constants/routes'
-import { ForgotPasswordPage, LoginPage, RegisterPage } from '@/pages/AuthPage'
-import HomePage from '@/pages/HomePage'
-import ArticleDetailPage from '@/pages/ArticleDetailPage'
-import ProfilePage from '@/pages/ProfilePage'
-import MessagesPage from '@/pages/MessagesPage'
-import WritePage from '@/pages/WritePage'
-import AdminLayout from '@/pages/admin/AdminLayout'
-import DashboardPage from '@/pages/admin/DashboardPage'
-import ArticleManagePage from '@/pages/admin/ArticleManagePage'
-import CategoryManagePage from '@/pages/admin/CategoryManagePage'
-import CommentManagePage from '@/pages/admin/CommentManagePage'
-import UserManagePage from '@/pages/admin/UserManagePage'
 
-/** 401 刷新失败后的统一处理：清状态并跳登录页 */
+const HomePage = lazy(() => import('@/pages/HomePage'))
+const ArticleDetailPage = lazy(() => import('@/pages/ArticleDetailPage'))
+const ProfilePage = lazy(() => import('@/pages/ProfilePage'))
+const MessagesPage = lazy(() => import('@/pages/MessagesPage'))
+const WritePage = lazy(() => import('@/pages/WritePage'))
+const SearchPage = lazy(() => import('@/pages/SearchPage'))
+const NotificationsPage = lazy(() => import('@/pages/NotificationsPage'))
+const LoginPage = lazy(() => import('@/pages/AuthPage').then((m) => ({ default: m.LoginPage })))
+const RegisterPage = lazy(() => import('@/pages/AuthPage').then((m) => ({ default: m.RegisterPage })))
+const ForgotPasswordPage = lazy(() =>
+  import('@/pages/AuthPage').then((m) => ({ default: m.ForgotPasswordPage })),
+)
+const AdminLayout = lazy(() => import('@/pages/admin/AdminLayout'))
+const DashboardPage = lazy(() => import('@/pages/admin/DashboardPage'))
+const ArticleManagePage = lazy(() => import('@/pages/admin/ArticleManagePage'))
+const CategoryManagePage = lazy(() => import('@/pages/admin/CategoryManagePage'))
+const CommentManagePage = lazy(() => import('@/pages/admin/CommentManagePage'))
+const UserManagePage = lazy(() => import('@/pages/admin/UserManagePage'))
+
+/** 当前地址（含查询参数），用于登录后回到原页面 */
+function currentPath(pathname: string, search: string): string {
+  return `${pathname}${search}`
+}
+
+/** 401 刷新失败后的统一处理：清状态并跳登录页，保留当前页面参数 */
 function AuthBridge() {
   const navigate = useNavigate()
+  const location = useLocation()
   const setUser = useAuthStore((s) => s.setUser)
   useEffect(() => {
     setUnauthorizedHandler(() => {
       setUser(null)
-      navigate(ROUTES.login)
+      if (location.pathname !== ROUTES.login) {
+        navigate(ROUTES.login, {
+          state: { from: currentPath(location.pathname, location.search) },
+          replace: true,
+        })
+      }
     })
     return () => setUnauthorizedHandler(null)
-  }, [navigate, setUser])
+  }, [navigate, setUser, location.pathname, location.search])
   return null
 }
 
 function FullScreenLoading() {
-  return <div style={{ textAlign: 'center', padding: 96 }}><Spin size="large" /></div>
+  return (
+    <div style={{ display: 'flex', minHeight: '60vh', alignItems: 'center', justifyContent: 'center' }}>
+      <Spin size="large" />
+    </div>
+  )
 }
 
-/** 登录守卫 */
+/** 登录守卫：未登录时带上当前路径，登录后可回到原页面 */
 function RequireAuth() {
   const isLoggedIn = useAuthStore((s) => s.isLoggedIn)
   const loading = useAuthStore((s) => s.loading)
   const location = useLocation()
   if (loading) return <FullScreenLoading />
-  return isLoggedIn
-    ? <Outlet />
-    : <Navigate to={ROUTES.login} state={{ from: location.pathname }} replace />
+  return isLoggedIn ? (
+    <Outlet />
+  ) : (
+    <Navigate
+      to={ROUTES.login}
+      state={{ from: currentPath(location.pathname, location.search) }}
+      replace
+    />
+  )
 }
 
 /** 管理员守卫 */
@@ -110,8 +137,9 @@ export default function App() {
           <AppBootstrap>
             <AuthBridge />
             <Routes>
-              <Route element={<SiteLayout />}>
+              <Route element={<ResponsiveLayout />}>
                 <Route index element={<HomePage />} />
+                <Route path="search" element={<SearchPage />} />
                 <Route path="articles/:id" element={<ArticleDetailPage />} />
                 <Route path="u/:userId" element={<ProfilePage />} />
                 <Route path="login" element={<LoginPage />} />
@@ -120,6 +148,7 @@ export default function App() {
 
                 <Route element={<RequireAuth />}>
                   <Route path="profile" element={<ProfilePage />} />
+                  <Route path="notifications" element={<NotificationsPage />} />
                   <Route path="messages" element={<MessagesPage />} />
                   <Route path="messages/:publicId" element={<MessagesPage />} />
                   <Route path="write" element={<WritePage />} />
