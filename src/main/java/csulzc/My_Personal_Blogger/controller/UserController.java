@@ -17,6 +17,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -274,7 +275,8 @@ public class UserController {
     @GetMapping("/search")
     @Operation(summary = "搜索用户", description = "通过关键词搜索用户")
     public ResponseEntity<Result<PageResponseDTO<UserProfileDTO>>> searchUsers(
-            @RequestParam @NotBlank(message = "搜索关键词不能为空") String keyword,
+            @RequestParam @NotBlank(message = "搜索关键词不能为空")
+            @Pattern(regexp = "^[^\\x00-\\x1F\\x7F\\x{200B}\\x{FEFF}]*$", message = "搜索关键词包含非法字符") String keyword,
             @RequestParam(defaultValue = "0") @Min(value = 0, message = "页码不能为负数") int page,
             @RequestParam(defaultValue = "10") @Min(value = 1, message = "每页大小必须在1-100之间")
             @Max(value = 100, message = "每页大小必须在1-100之间") int size) {

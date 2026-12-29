@@ -14,6 +14,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
@@ -127,7 +128,8 @@ public class ArticleController {
             + "未启用、异常或显式指定结构化排序时自动降级为标题模糊匹配")
     public ResponseEntity<Result<PageResponseDTO<ArticleListItemDTO>>> searchArticles(
             @RequestParam @NotBlank(message = "搜索关键词不能为空")
-            @Size(max = 100, message = "搜索关键词长度不能超过100个字符") String keyword,
+            @Size(max = 100, message = "搜索关键词长度不能超过100个字符")
+            @Pattern(regexp = "^[^\\x00-\\x1F\\x7F\\x{200B}\\x{FEFF}]*$", message = "搜索关键词包含非法字符") String keyword,
             @Valid @ModelAttribute PageRequestDTO pageRequest) {
         // 未显式指定排序字段时按相关性（ES _score）返回，而非默认时间倒序
         Pageable pageable = pageRequest.getSortBy() == null || pageRequest.getSortBy().trim().isEmpty()

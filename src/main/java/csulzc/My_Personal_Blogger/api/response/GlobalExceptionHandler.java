@@ -13,6 +13,7 @@ import org.springframework.transaction.TransactionTimedOutException;
 import org.springframework.validation.BindException;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.method.ParameterValidationResult;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -132,6 +133,14 @@ public class GlobalExceptionHandler {
                 .findFirst()
                 .orElse("参数验证失败");
         log.warn("参数验证失败: {}", message);
+        return ResponseEntity.badRequest()
+                .body(Result.error(400, message));
+    }
+
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<Result<Void>> handleMissingServletRequestParameter(MissingServletRequestParameterException e) {
+        String message = "缺少必要参数: " + e.getParameterName();
+        log.warn("缺少请求参数: {}", e.getParameterName());
         return ResponseEntity.badRequest()
                 .body(Result.error(400, message));
     }
