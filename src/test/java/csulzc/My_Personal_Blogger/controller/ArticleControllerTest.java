@@ -13,7 +13,9 @@ import csulzc.My_Personal_Blogger.security.AuthorizationGuard;
 import csulzc.My_Personal_Blogger.security.CurrentUser;
 import csulzc.My_Personal_Blogger.security.CurrentUserResolver;
 import csulzc.My_Personal_Blogger.security.JwtTokenProvider;
+import csulzc.My_Personal_Blogger.exception.ContentSupervisionException;
 import csulzc.My_Personal_Blogger.service.infrastructure.JwtBlacklistService;
+import csulzc.My_Personal_Blogger.service.infrastructure.ContentSupervisionService;
 import csulzc.My_Personal_Blogger.service.business.ArticleService;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -77,6 +79,9 @@ class ArticleControllerTest {
 
     @MockitoBean
     private ArticleService articleService;
+
+    @MockitoBean
+    private ContentSupervisionService contentSupervisionService;
 
     @MockitoBean
     private UserRepository userRepository;
@@ -152,6 +157,30 @@ class ArticleControllerTest {
 
         // 验证Service方法被调用
         then(articleService).should().createArticle(any(CurrentUser.class), any(ArticleCreateRequest.class));
+    }
+
+    @Test
+    @Order(99)
+    @DisplayName("测试创建文章 - 内容审查未通过返回 422")
+    void testCreateArticle_ContentRejected_Returns422() throws Exception {
+        ContentSupervisionService realService = new ContentSupervisionService();
+        var result = realService.checkArticle(
+                "测试文章标题",
+                "这是一篇包含赌博信息的文章内容，用于测试审查结果。",
+                "测试摘要");
+        willThrow(new ContentSupervisionException(result))
+                .given(contentSupervisionService)
+                .assertArticleAllowed(any(), any(), any());
+
+        mockMvc.perform(post("/api/articles")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(createRequest)))
+                .andExpect(status().is(422))
+                .andExpect(jsonPath("$.code").value(422))
+                .andExpect(jsonPath("$.data.action").value("REJECT"))
+                .andExpect(jsonPath("$.data.riskScore").value(60));
+
+        then(articleService).shouldHaveNoInteractions();
     }
 
     @Test

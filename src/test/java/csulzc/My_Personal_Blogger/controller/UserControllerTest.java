@@ -10,6 +10,7 @@ import csulzc.My_Personal_Blogger.security.CurrentUserResolver;
 import csulzc.My_Personal_Blogger.security.JwtTokenProvider;
 import csulzc.My_Personal_Blogger.security.RequestSourceResolver;
 import csulzc.My_Personal_Blogger.service.infrastructure.JwtBlacklistService;
+import csulzc.My_Personal_Blogger.service.infrastructure.ContentSupervisionService;
 import csulzc.My_Personal_Blogger.service.business.UserService;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -66,6 +67,9 @@ class UserControllerTest {
 
     @MockitoBean
     private UserService userService;
+
+    @MockitoBean
+    private ContentSupervisionService contentSupervisionService;
 
     @MockitoBean
     private CurrentUserResolver currentUserResolver;

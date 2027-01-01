@@ -10,6 +10,8 @@ import csulzc.My_Personal_Blogger.security.CurrentUserResolver;
 import csulzc.My_Personal_Blogger.security.JwtTokenProvider;
 import csulzc.My_Personal_Blogger.security.RequestSourceResolver;
 import csulzc.My_Personal_Blogger.service.business.UserService;
+import csulzc.My_Personal_Blogger.service.infrastructure.ContentSupervisionService;
+import csulzc.My_Personal_Blogger.service.infrastructure.ContentSupervisionService.FieldType;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -34,6 +36,8 @@ public class UserController {
 
     private final UserService userService;
 
+    private final ContentSupervisionService contentSupervisionService;
+
     private final RequestSourceResolver requestSourceResolver;
 
     private final CurrentUserResolver currentUserResolver;
@@ -48,6 +52,7 @@ public class UserController {
     public ResponseEntity<Result<UserDetailDTO>> register(
             @Valid @RequestBody UserRegisterRequest request,
             HttpServletRequest httpRequest) {
+        contentSupervisionService.assertAllowed(request.getDisplayName(), FieldType.NICKNAME);
         User.UserRole role = resolveRegisterRole(request, httpRequest);
         UserDetailDTO user = userService.register(request, role);
         return ResponseEntity.ok(Result.success(user, "注册成功"));
@@ -194,6 +199,7 @@ public class UserController {
     public ResponseEntity<Result<UserDetailDTO>> updateUser(
             @PathVariable @Positive(message = "用户ID无效") Long userId,
             @Valid @RequestBody UserUpdateRequest request) {
+        checkUserProfileContent(request);
         UserDetailDTO user = userService.updateUser(
                 userId, request, currentUserResolver.requireCurrentUser());
         return ResponseEntity.ok(Result.success(user, "更新成功"));
@@ -206,9 +212,18 @@ public class UserController {
     @Operation(summary = "修改当前登录用户个人信息", description = "仅凭Token，无需手动传入用户ID")
     public ResponseEntity<Result<UserDetailDTO>> updateMyInfo(
             @Valid @RequestBody UserUpdateRequest request) {
+        checkUserProfileContent(request);
         CurrentUser currentUser = currentUserResolver.requireCurrentUser();
         UserDetailDTO user = userService.updateUser(currentUser.id(), request, currentUser);
         return ResponseEntity.ok(Result.success(user, "更新成功"));
+    }
+
+    /**
+     * 审查用户资料中的昵称与个签；字段为空时审查服务直接放行。
+     */
+    private void checkUserProfileContent(UserUpdateRequest request) {
+        contentSupervisionService.assertAllowed(request.getDisplayName(), FieldType.NICKNAME);
+        contentSupervisionService.assertAllowed(request.getBio(), FieldType.SIGNATURE);
     }
 
     /**

@@ -12,6 +12,7 @@ import csulzc.My_Personal_Blogger.config.JwtProperties;
 import csulzc.My_Personal_Blogger.repository.UserRepository;
 import csulzc.My_Personal_Blogger.security.JwtTokenProvider;
 import csulzc.My_Personal_Blogger.service.infrastructure.JwtBlacklistService;
+import csulzc.My_Personal_Blogger.service.infrastructure.ContentSupervisionService;
 import csulzc.My_Personal_Blogger.security.CurrentUser;
 import csulzc.My_Personal_Blogger.security.CurrentUserResolver;
 import csulzc.My_Personal_Blogger.service.business.CommentService;
@@ -72,6 +73,9 @@ class CommentControllerTest {
 
     @MockitoBean
     private CommentService commentService;
+
+    @MockitoBean
+    private ContentSupervisionService contentSupervisionService;
 
     @MockitoBean
     private CurrentUserResolver currentUserResolver;

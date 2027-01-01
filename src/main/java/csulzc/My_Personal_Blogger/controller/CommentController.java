@@ -9,6 +9,8 @@ import csulzc.My_Personal_Blogger.api.dto.comment.CommentBatchApprovalRequest;
 import csulzc.My_Personal_Blogger.api.response.Result;
 import csulzc.My_Personal_Blogger.security.CurrentUserResolver;
 import csulzc.My_Personal_Blogger.service.business.CommentService;
+import csulzc.My_Personal_Blogger.service.infrastructure.ContentSupervisionService;
+import csulzc.My_Personal_Blogger.service.infrastructure.ContentSupervisionService.FieldType;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -27,6 +29,7 @@ import org.springframework.web.bind.annotation.*;
 public class CommentController {
 
     private final CommentService commentService;
+    private final ContentSupervisionService contentSupervisionService;
     private final CurrentUserResolver currentUserResolver;
 
     @PostMapping("/article/{articleId}")
@@ -35,6 +38,7 @@ public class CommentController {
     public ResponseEntity<Result<CommentDTO>> createComment(
             @PathVariable @Positive(message = "文章ID无效") Long articleId,
             @Valid @RequestBody CommentCreateRequest request) {
+        contentSupervisionService.assertAllowed(request.getContent(), FieldType.COMMENT);
         CommentDTO comment = commentService.createComment(
                 articleId, request, currentUserResolver.requireCurrentUser());
         return ResponseEntity.ok(Result.success(comment, "评论发表成功"));

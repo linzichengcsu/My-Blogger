@@ -92,9 +92,14 @@ public class SecurityConfig {
                             .requestMatchers(HttpMethod.GET, "/api/files/**").permitAll()
                             .requestMatchers("/api/files/**").authenticated()
                             .requestMatchers("/h2-console/**").permitAll()
-                            .requestMatchers(isLoadTestProfile() ? "/actuator/**" : "/actuator/health",
-                                    isLoadTestProfile() ? "/actuator/**" : "/actuator/health/**").permitAll()
-                            .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                            .requestMatchers("/actuator/health", "/actuator/health/**").permitAll();
+                    // 压测栈放开全部 actuator；其余环境仅健康检查公开，metrics/prometheus 仅 ADMIN 可读
+                    if (isLoadTestProfile()) {
+                        auth.requestMatchers("/actuator/**").permitAll();
+                    } else {
+                        auth.requestMatchers("/actuator/**").hasRole("ADMIN");
+                    }
+                    auth.requestMatchers("/api/admin/**").hasRole("ADMIN")
                             .anyRequest().authenticated();
                 });
 

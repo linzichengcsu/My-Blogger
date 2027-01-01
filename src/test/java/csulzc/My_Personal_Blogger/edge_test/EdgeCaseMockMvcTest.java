@@ -102,6 +102,9 @@ class EdgeCaseMockMvcTest {
     private UserService userService;
 
     @MockitoBean
+    private csulzc.My_Personal_Blogger.service.infrastructure.ContentSupervisionService contentSupervisionService;
+
+    @MockitoBean
     private ArticleService articleService;
 
     @MockitoBean

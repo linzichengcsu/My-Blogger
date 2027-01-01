@@ -9,6 +9,7 @@ import csulzc.My_Personal_Blogger.security.AuthorizationGuard;
 import csulzc.My_Personal_Blogger.security.CurrentUser;
 import csulzc.My_Personal_Blogger.security.CurrentUserResolver;
 import csulzc.My_Personal_Blogger.service.business.ArticleService;
+import csulzc.My_Personal_Blogger.service.infrastructure.ContentSupervisionService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -31,6 +32,7 @@ import org.springframework.web.bind.annotation.*;
 public class ArticleController {
 
     private final ArticleService articleService;
+    private final ContentSupervisionService contentSupervisionService;
     private final CurrentUserResolver currentUserResolver;
     private final AuthorizationGuard authorizationGuard;
 
@@ -39,6 +41,8 @@ public class ArticleController {
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<Result<ArticleDetailDTO>> createArticle(
             @Valid @RequestBody ArticleCreateRequest request) {
+        contentSupervisionService.assertArticleAllowed(
+                request.getTitle(), request.getContent(), request.getSummary());
         ArticleDetailDTO article = articleService.createArticle(
                 currentUserResolver.requireCurrentUser(), request);
         return ResponseEntity.ok(Result.success(article, "文章创建成功"));
@@ -50,6 +54,8 @@ public class ArticleController {
     public ResponseEntity<Result<ArticleDetailDTO>> updateArticle(
             @PathVariable @Positive(message = "文章ID无效") Long articleId,
             @Valid @RequestBody ArticleUpdateRequest request) {
+        contentSupervisionService.assertArticleAllowed(
+                request.getTitle(), request.getContent(), request.getSummary());
         ArticleDetailDTO article = articleService.updateArticle(
                 articleId, currentUserResolver.requireCurrentUser(), request);
         return ResponseEntity.ok(Result.success(article, "文章更新成功"));

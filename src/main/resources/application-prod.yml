@@ -133,18 +133,29 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,metrics,prometheus
     enabled-by-default: false
   endpoint:
     health:
       enabled: true
-      show-details: never
+      # 匿名仅返回整体 UP/DOWN；ADMIN 凭证可查看 db/redis/es 等组件明细
+      show-details: when-authorized
+      roles: ADMIN
     info:
       enabled: true
     metrics:
-      enabled: false
+      enabled: true
     prometheus:
-      enabled: false
+      enabled: true
+  metrics:
+    distribution:
+      # 为 HTTP 接口生成直方图桶与分位值，用于定位慢接口（P50/P95/P99）
+      percentiles-histogram:
+        http.server.requests: true
+      percentiles:
+        http.server.requests: 0.5,0.95,0.99
+      slo:
+        http.server.requests: 100ms,300ms,500ms,1s,3s,10s
 
 server:
   compression:

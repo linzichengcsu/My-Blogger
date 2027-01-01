@@ -1,5 +1,7 @@
 package csulzc.My_Personal_Blogger.api.response;
 
+import csulzc.My_Personal_Blogger.exception.ContentSupervisionException;
+import csulzc.My_Personal_Blogger.service.infrastructure.ContentSupervisionService.SupervisionResult;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
@@ -46,6 +48,25 @@ public class GlobalExceptionHandler {
         log.warn("参数错误: {}", e.getMessage());
         return ResponseEntity.badRequest()
                 .body(Result.error(400, e.getMessage()));
+    }
+
+    /**
+     * 内容审查未通过：请求本身语法合法，但内容违反内容安全策略，返回 422 Unprocessable Entity。
+     * 响应 data 中附带处置动作、风险分与违规明细，便于前端定位与提示。
+     */
+    @ExceptionHandler(ContentSupervisionException.class)
+    public ResponseEntity<Result<Map<String, Object>>> handleContentSupervisionException(
+            ContentSupervisionException e) {
+        SupervisionResult result = e.getResult();
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("action", result.getAction());
+        details.put("riskScore", result.getRiskScore());
+        details.put("violations", result.getViolations());
+
+        log.warn("内容审查未通过: field={}, action={}, score={}",
+                result.getFieldType(), result.getAction(), result.getRiskScore());
+        return ResponseEntity.status(422)
+                .body(Result.error(422, e.getMessage(), details));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
